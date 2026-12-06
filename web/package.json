@@ -31,7 +31,7 @@
     "vinext": "1.4.6"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.70.1",
+    "@cloudflare/vite-plugin": "^1.71.0",
     "@playwright/test": "^1.65.1",
     "@types/node": "^25.9.9",
     "@types/react": "^19.3.0",
