@@ -339,3 +339,58 @@ html:not([data-auth="in"]) .auth-in,
 html[data-auth="in"] .auth-out {
   display: none !important;
 }
+
+/* Christmas 2026 banner (components/ChristmasBanner.tsx): a mulberry night
+   card with a string of lights along its top edge. Remove after Jan 6, 2027. */
+.xmas-card {
+  background:
+    radial-gradient(28rem 16rem at 100% 110%, rgb(249 115 22 / 0.28), transparent 65%),
+    radial-gradient(24rem 16rem at 0% 0%, rgb(212 173 209 / 0.28), transparent 62%),
+    linear-gradient(160deg, #50284c 0%, #2e1630 100%);
+}
+.xmas-lights {
+  position: absolute;
+  left: 1.25rem;
+  right: 1.25rem;
+  top: 0;
+  height: 2rem;
+  display: flex;
+  justify-content: space-between;
+  border-top: 1.5px solid rgb(255 255 255 / 0.22);
+  pointer-events: none;
+}
+.xmas-lights i {
+  position: relative;
+  width: 9px;
+  height: 13px;
+  margin-top: 6px;
+  border-radius: 50% 50% 46% 46%;
+  background: var(--c);
+  box-shadow: 0 0 12px 1px var(--c);
+  animation: xmas-glow 2.6s ease-in-out infinite;
+}
+.xmas-lights i::before {
+  content: "";
+  position: absolute;
+  left: 2.5px;
+  top: -4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: #74386f;
+}
+.xmas-lights i:nth-child(even) {
+  margin-top: 12px;
+  animation-delay: -1.3s;
+}
+.xmas-lights i:nth-child(4n + 1) { --c: #fed7aa; }
+.xmas-lights i:nth-child(4n + 2) { --c: #f87171; }
+.xmas-lights i:nth-child(4n + 3) { --c: #86efac; }
+.xmas-lights i:nth-child(4n) { --c: #f4e9f3; }
+.xmas-lights i:nth-child(n + 11) { display: none; }
+@media (min-width: 720px) {
+  .xmas-lights i:nth-child(n + 11) { display: block; }
+}
+@keyframes xmas-glow {
+  50% { opacity: 0.55; box-shadow: 0 0 4px 0 var(--c); }
+}
