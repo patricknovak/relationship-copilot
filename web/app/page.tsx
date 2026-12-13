@@ -2,8 +2,10 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AuthLink } from "@/components/AuthHint";
+import ChristmasBanner from "@/components/ChristmasBanner";
 import RevealDemo from "@/components/RevealDemo";
 import { Icon, TYPE_ICON, TYPE_TINT, type IconName } from "@/components/ui/Icon";
+import { christmasIsOn } from "@/lib/christmas";
 import { ACQUISITION } from "@/lib/firstRevealCopy";
 import { homepageJsonLdScriptContent } from "@/lib/jsonLd";
 import { canonicalUrl } from "@/lib/site";
@@ -182,6 +184,9 @@ export default function Home() {
           <Trust icon="download" title="Your words are yours" body="Export everything as JSON or delete your account anytime." />
         </ul>
       </section>
+
+      {/* ------------------------------------------------ Christmas 2026 (until Jan 6, 2027) */}
+      {christmasIsOn() && <ChristmasBanner />}
 
       {/* ------------------------------------------------ How it works */}
       <section className="mx-auto max-w-5xl px-4 py-24 sm:px-6">
