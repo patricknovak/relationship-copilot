@@ -63,6 +63,11 @@ export async function createCheckout(formData?: FormData) {
           : { customer_email: user.email ?? undefined }),
         metadata: { user_id: user.id },
         subscription_data: { metadata: { user_id: user.id } },
+        // Shows "Add promotion code" on Stripe's page. Codes are made by hand in
+        // the Stripe dashboard (the Planetterrian advent calendar, Dec 2026); the
+        // price and entitlement still come from the webhook, so a code can only
+        // lower what is charged.
+        allow_promotion_codes: true,
         success_url: `${site}/account?upgraded=1`,
         cancel_url: `${site}/pricing`,
       });
