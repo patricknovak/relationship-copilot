@@ -23,6 +23,14 @@ function siteUrl(): string {
   return process.env.NEXT_PUBLIC_SITE_URL || "https://relationshipcopilot.com";
 }
 
+// Tags on the link in a notification email, per the studio's attribution
+// convention (v1.1): medium "lifecycle", campaign rc_lc_<sequence>, content
+// the step. They say which kind of email brought someone back and nothing
+// about the person or the connection. Push links are not tagged.
+export function lifecycleTags(kind: string): string {
+  return `utm_source=relcopilot&utm_medium=lifecycle&utm_campaign=rc_lc_notify&utm_content=${encodeURIComponent(kind)}`;
+}
+
 // Unsubscribe links are signed with NOTIFY_SECRET only. Do not fall back to
 // the service-role key: rotating that key would invalidate every outstanding
 // unsubscribe URL, and the blast radius is larger than a dedicated secret.
@@ -231,7 +239,7 @@ export async function notifyUser(input: {
             kind: input.kind,
             themName: input.themName,
             questionText: input.questionText ?? null,
-            instanceUrl: `${site}${path}`,
+            instanceUrl: `${site}${path}?${lifecycleTags(input.kind)}`,
             unsubscribeUrl: unsub,
           });
           const result = await sendEmail({

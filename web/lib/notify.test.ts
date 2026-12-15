@@ -17,7 +17,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
-import { notifyUser } from "./notify";
+import { lifecycleTags, notifyUser } from "./notify";
 import { setRequestErrorReporter } from "./errorReporting";
 import { NotificationConfigError } from "./notifyConfig";
 
@@ -95,6 +95,12 @@ describe("notifyUser", () => {
     expect(sent.idempotencyKey).toBe("notify/your_turn/inst-1/user-1");
     expect(sent.unsubscribeUrl).toContain("/api/notifications/unsubscribe?u=user-1");
     expect(logAudit).toHaveBeenCalledWith("user-1", "notify.email", "inst-1", { kind: "your_turn" });
+  });
+
+  it("tags the email's link so a return visit is credited to the reminder", () => {
+    expect(lifecycleTags("your_turn")).toBe(
+      "utm_source=relcopilot&utm_medium=lifecycle&utm_campaign=rc_lc_notify&utm_content=your_turn",
+    );
   });
 
   it("releases the claim when nothing was delivered, so a later run can retry", async () => {
