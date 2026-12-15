@@ -177,6 +177,14 @@ export default async function RootLayout({
                       About
                     </Link>
                   </li>
+                  <li>
+                    <a
+                      href="https://planetterrian.com/support/?brand=relationship_copilot"
+                      className="inline-block py-1 hover:text-white"
+                    >
+                      Help and feedback
+                    </a>
+                  </li>
                 </ul>
                 <p className="mt-6 font-semibold text-white">Here for you</p>
                 <p className="mt-3 leading-relaxed">

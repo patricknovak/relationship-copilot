@@ -129,6 +129,25 @@ export default function PrivacyPage() {
           </Link>
           .
         </p>
+        <p>
+          For a quick answer or to send feedback, you can also use our{" "}
+          <a
+            href="https://planetterrian.com/support/?brand=relationship_copilot"
+            className="underline"
+          >
+            help chat
+          </a>
+          , which is run by Planetterrian Ventures, the company behind
+          Relationship Copilot. It answers common questions automatically from
+          a written answer sheet and passes anything else to a person. It keeps
+          the message you send and, if you choose to give one, your email
+          address so we can reply. Please do not put your private answers in
+          it. If you are in danger, use the numbers on our{" "}
+          <Link href="/safety" className="underline">
+            safety page
+          </Link>{" "}
+          instead.
+        </p>
       </section>
     </div>
   );
