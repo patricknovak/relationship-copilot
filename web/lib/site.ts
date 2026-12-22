@@ -14,6 +14,13 @@ export const CANONICAL_ORIGIN = "https://relationshipcopilot.com";
 
 export const SITE_NAME = "Relationship Copilot";
 
+/**
+ * Mailing address printed in the footer of every notification email, as
+ * commercial email rules (CASL, CAN-SPAM) and the studio's lifecycle email
+ * rules ask. Given by Patrick on 2026-12-22.
+ */
+export const POSTAL_ADDRESS = "963 8th Ave W, Vancouver, BC V5Z 1E4, Canada";
+
 /** The share card rendered by app/opengraph-image.tsx (resolved against metadataBase). */
 export const SHARE_IMAGE = {
   url: "/opengraph-image",

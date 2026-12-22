@@ -120,6 +120,9 @@ describe("buildNotificationEmail", () => {
       // And a way to pick individual notifications instead of all-or-nothing.
       expect(e.text).toContain("https://relationshipcopilot.com/account");
       expect(e.html).toContain('href="https://relationshipcopilot.com/account"');
+      // A physical mailing address, as commercial email rules require.
+      expect(e.text).toContain("Relationship Copilot, 963 8th Ave W, Vancouver, BC V5Z 1E4, Canada");
+      expect(e.html).toContain("963 8th Ave W, Vancouver, BC V5Z 1E4, Canada");
     }
   });
 
