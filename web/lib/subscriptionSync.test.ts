@@ -3,6 +3,7 @@ import {
   checkoutEntitlementUserId,
   isEntitled,
   metadataUserId,
+  periodEndIso,
   resolveSubscriptionPeriodEnd,
   shouldApplySubscriptionEvent,
 } from "./subscriptionSync";
@@ -60,6 +61,15 @@ describe("resolveSubscriptionPeriodEnd", () => {
     expect(resolveSubscriptionPeriodEnd({ current_period_end: 100 })).toBe(100);
     expect(resolveSubscriptionPeriodEnd({ items: { data: [] } })).toBe(null);
     expect(resolveSubscriptionPeriodEnd({})).toBe(null);
+  });
+});
+
+describe("periodEndIso", () => {
+  it("returns the period end as an ISO date, or null when Stripe sent none", () => {
+    expect(periodEndIso({ items: { data: [{ current_period_end: 1_700_000_000 }] } })).toBe(
+      "2023-11-14T22:13:20.000Z",
+    );
+    expect(periodEndIso({ items: { data: [] } })).toBeNull();
   });
 });
 

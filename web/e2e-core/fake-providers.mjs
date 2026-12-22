@@ -7,6 +7,7 @@
 //   POST /resend/emails                 Resend "send email"
 //   POST /v1/checkout/sessions          Stripe Checkout session
 //   POST /v1/billing_portal/sessions    Stripe Customer Portal session
+//   GET /v1/subscriptions/:id           Stripe subscription, 30 days left
 //   DELETE /v1/subscriptions/:id        Stripe cancel subscription
 //   GET  /pay/* and /portal/*           the pages those sessions redirect to
 //   POST /xai/v1/chat/completions       refuses (no test may depend on AI text)
@@ -116,10 +117,20 @@ const server = createServer(async (req, res) => {
           url: `${origin}/portal/${id}`,
         });
       }
-      const cancel = /^\/v1\/subscriptions\/([^/]+)$/.exec(path);
-      if (req.method === "DELETE" && cancel) {
-        stripeCalls.push({ ...call, id: cancel[1] });
-        return json(res, 200, { id: cancel[1], object: "subscription", status: "canceled" });
+      const subscription = /^\/v1\/subscriptions\/([^/]+)$/.exec(path);
+      if (req.method === "GET" && subscription) {
+        stripeCalls.push({ ...call, id: subscription[1] });
+        const periodEnd = Math.floor(Date.now() / 1000) + 30 * 86_400;
+        return json(res, 200, {
+          id: subscription[1],
+          object: "subscription",
+          status: "active",
+          items: { object: "list", data: [{ current_period_end: periodEnd }] },
+        });
+      }
+      if (req.method === "DELETE" && subscription) {
+        stripeCalls.push({ ...call, id: subscription[1] });
+        return json(res, 200, { id: subscription[1], object: "subscription", status: "canceled" });
       }
       stripeCalls.push({ ...call, unhandled: true });
       return json(res, 404, {
