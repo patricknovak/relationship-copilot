@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   checkoutEntitlementUserId,
   metadataUserId,
-  resolveSubscriptionPeriodEnd,
+  periodEndIso,
   shouldApplySubscriptionEvent,
 } from "@/lib/subscriptionSync";
 
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    await handleEvent(event, admin);
+    await handleEvent(event, admin, stripe);
   } catch (err) {
     await admin.from("stripe_events").delete().eq("id", event.id);
     console.error("stripe webhook processing failed", event.type, err);
@@ -60,6 +60,7 @@ export async function POST(req: Request) {
 async function handleEvent(
   event: Stripe.Event,
   admin: ReturnType<typeof createAdminClient>,
+  stripe: Stripe,
 ) {
   const str = (v: unknown) => (typeof v === "string" ? v : null);
 
@@ -77,6 +78,23 @@ async function handleEvent(
     return !data;
   };
 
+  // The Checkout Session does not carry the billing period, and Stripe sends
+  // no customer.subscription.updated for a new subscription until it renews,
+  // so the date is read from the subscription itself. It is display only: a
+  // failed read must never hold back the Premium someone just paid for.
+  const periodEndOf = async (subscriptionId: string): Promise<string | null> => {
+    try {
+      const sub = await stripe.subscriptions.retrieve(subscriptionId, undefined, {
+        timeout: 5_000,
+        maxNetworkRetries: 1,
+      });
+      return periodEndIso(sub);
+    } catch (err) {
+      console.error("stripe period end lookup failed", err);
+      return null;
+    }
+  };
+
   switch (event.type) {
     case "checkout.session.completed": {
       const s = event.data.object as Stripe.Checkout.Session;
@@ -86,12 +104,16 @@ async function handleEvent(
       // from customer.subscription.updated once the subscription is active.
       const userId = checkoutEntitlementUserId(s);
       if (userId && !(await accountGone(userId))) {
+        const subscriptionId = str(s.subscription);
+        const periodEnd = subscriptionId ? await periodEndOf(subscriptionId) : null;
         const { error } = await admin.from("subscriptions").upsert({
           user_id: userId,
           plan: "premium",
           status: "active",
           stripe_customer_id: str(s.customer),
-          stripe_subscription_id: str(s.subscription),
+          stripe_subscription_id: subscriptionId,
+          // Left out when unknown, so it never erases a date already stored.
+          ...(periodEnd ? { current_period_end: periodEnd } : {}),
         });
         if (error) throw error;
       }
@@ -112,18 +134,13 @@ async function handleEvent(
           .maybeSingle();
         if (readErr) throw readErr;
         if (!shouldApplySubscriptionEvent(existing, sub.id)) break;
-        const periodEndUnix = resolveSubscriptionPeriodEnd(sub);
-        const periodEnd =
-          periodEndUnix !== null
-            ? new Date(periodEndUnix * 1000).toISOString()
-            : null;
         const { error } = await admin.from("subscriptions").upsert({
           user_id: userId,
           plan: active ? "premium" : "free",
           status: sub.status,
           stripe_subscription_id: sub.id,
           stripe_customer_id: str(sub.customer),
-          current_period_end: periodEnd,
+          current_period_end: periodEndIso(sub),
         });
         if (error) throw error;
       }

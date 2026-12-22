@@ -54,6 +54,14 @@ export function resolveSubscriptionPeriodEnd(sub: {
   return typeof sub.current_period_end === "number" ? sub.current_period_end : null;
 }
 
+/** `resolveSubscriptionPeriodEnd` as the ISO string the database stores. */
+export function periodEndIso(
+  sub: Parameters<typeof resolveSubscriptionPeriodEnd>[0],
+): string | null {
+  const unix = resolveSubscriptionPeriodEnd(sub);
+  return unix === null ? null : new Date(unix * 1000).toISOString();
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A Stripe metadata value that is one of our user ids, else null. */

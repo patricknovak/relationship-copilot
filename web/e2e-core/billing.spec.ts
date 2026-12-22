@@ -81,6 +81,8 @@ test("upgrade, webhook unlock, manage billing, cancel, and upgrading again", asy
     status: "active",
     stripe_customer_id: customer,
     stripe_subscription_id: subscription,
+    // Read from Stripe at checkout, not first filled in by the renewal.
+    current_period_end: expect.any(String),
   });
   // A redelivery of the same event is acknowledged, not applied again.
   const again = await deliverStripeEvent(request, "checkout.session.completed", session, {
