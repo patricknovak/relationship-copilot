@@ -14,11 +14,13 @@ export type NotificationKind =
   | "discussion_reply"
   | "turn_reminder"
   | "first_question"
-  | "first_question_reminder";
+  | "first_question_reminder"
+  | "invite_waiting";
 
 // Which preference switch governs each kind. partner_joined rides on
 // your_turn: both mean "they moved, it's your move". So do the two
-// getting-started emails: the first question is waiting on you.
+// getting-started emails: the first question is waiting on you. And
+// invite_waiting: nobody has joined yet, and sending the link again is yours.
 export const PREF_FOR_KIND: Record<NotificationKind, keyof NotificationPrefs> = {
   your_turn: "your_turn",
   revealed: "revealed",
@@ -28,6 +30,7 @@ export const PREF_FOR_KIND: Record<NotificationKind, keyof NotificationPrefs> = 
   turn_reminder: "your_turn",
   first_question: "your_turn",
   first_question_reminder: "your_turn",
+  invite_waiting: "your_turn",
 };
 
 export interface NotificationPrefs {
@@ -54,7 +57,7 @@ export const PREF_LABELS: Record<
 > = {
   your_turn: {
     label: "They joined or answered — your turn",
-    detail: "When the person you invited joins, when your first question is waiting, and when they've answered a question you haven't yet.",
+    detail: "When the person you invited joins, or hasn't after a couple of days, when your first question is waiting, and when they've answered a question you haven't yet.",
   },
   revealed: {
     label: "You both answered",
@@ -201,9 +204,11 @@ export function buildNotificationEmail(
       cta = "Open the discussion";
       break;
     case "partner_joined":
-      subject = `${who} joined — your first questions are ready`;
-      lead = `${who} accepted your invite on Relationship Copilot. Your first questions are unlocked for you both: answer in private, and they reveal when you've both shared.`;
-      cta = "Start answering";
+      // Sent whether or not the inviter answered early, and whichever set the
+      // joiner started on, so it promises nothing about what is waiting.
+      subject = `${who} joined you on Relationship Copilot`;
+      lead = `${who} accepted your invite, so the two of you are connected. You each answer the same question in private, and it reveals when you've both shared. If you've already answered, there's nothing more to do for now.`;
+      cta = "Open your connection";
       break;
     case "turn_reminder":
       subject = `${who} is still waiting on your answers`;
@@ -221,6 +226,11 @@ export function buildNotificationEmail(
       subject = `A question for you and ${whoMid}`;
       lead = `There's one question waiting for you today. Answer in private whenever you have a minute; it reveals when you've both shared. This is the only reminder we'll send about getting started.`;
       cta = "See today's question";
+      break;
+    case "invite_waiting":
+      subject = "Your invite is still open";
+      lead = `Your person hasn't joined you on Relationship Copilot yet. Messages get buried, so if you'd still like to do this together, you can send the link again whenever suits you. It still works, and this is the only email we'll send about this invite.`;
+      cta = "Open your invite";
       break;
     case "daily_ready":
       subject = "Today's question is ready";
@@ -359,7 +369,7 @@ export function buildPushCopy(
     case "discussion_reply":
       return { title: `${who} replied`, body: "They wrote under something you both answered.", tag: `reply-${instanceId}` };
     case "partner_joined":
-      return { title: `${who} joined`, body: "Your first questions are ready.", tag: `joined-${instanceId}` };
+      return { title: `${who} joined`, body: "You're connected. Answer in private; it reveals when you both have.", tag: `joined-${instanceId}` };
     case "turn_reminder":
       // Same tag as your_turn, so the reminder replaces the first nudge.
       return { title: `${who} is still waiting`, body: "Answer when you have a minute. It reveals when you both have.", tag: `turn-${instanceId}` };
@@ -368,6 +378,9 @@ export function buildPushCopy(
     case "first_question_reminder":
       // Same tag as first_question, so the reminder replaces it.
       return { title: "A question is waiting", body: "Answer when you have a minute. It reveals when you both have.", tag: `first-${instanceId}` };
+    case "invite_waiting":
+      // Same tag as partner_joined, so "they joined" replaces it.
+      return { title: "Your invite is still open", body: "Send the link again whenever suits you.", tag: `joined-${instanceId}` };
     case "daily_ready":
       return { title: "Today's question is ready", body: "Answer in private. It reveals when you both have.", tag: `daily-${instanceId}` };
     default: {
