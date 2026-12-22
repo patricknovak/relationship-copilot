@@ -244,11 +244,13 @@ export async function submitResponse(input: {
       .eq("id", connectionId);
   }
 
-  // Funnel: first onboarding answer on this connection (0041), then the
-  // solo-before-join sibling (0033). Once-only claims; anonymous GA4 events.
-  // Failures never block the submit path. MP gated on this user's consent.
+  // Funnel: first answer on this connection (0041), to the first set or to a
+  // single daily question (0051), then the solo-before-join sibling (0033).
+  // Until 0051 is applied the claims refuse a daily-only answer. Once-only
+  // claims; anonymous GA4 events. Failures never block the submit path. MP
+  // gated on this user's consent.
   const analyticsConsent = await readRequestAnalyticsConsent();
-  if (instance.kind === "onboarding") {
+  if (instance.kind === "onboarding" || instance.kind === "daily") {
     await claimAndTrackFirstQuestionAnswered(
       supabase,
       instance.connection_id,

@@ -303,6 +303,7 @@ parameter once the nudge ships). All of these are derivable from
 `subscriptions` without new tracking.
 
 Answer-first is measured by the `answered_before_join` funnel step
-(`connection_funnel_steps`, plus an anonymous GA4 event): compare the share
+(`connection_funnel_steps`, plus an anonymous GA4 event; since 0051 a single
+daily question counts as well as the first set): compare the share
 of connections reaching `partner_joined`, and the first mutual reveal, with
 and without it.
