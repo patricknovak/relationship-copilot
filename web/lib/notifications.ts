@@ -4,6 +4,7 @@
 // private state beyond "they've answered", or a relationship type.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { POSTAL_ADDRESS, SITE_NAME } from "./site";
 
 export type NotificationKind =
   | "your_turn"
@@ -254,6 +255,7 @@ export function buildNotificationEmail(
     "You get these because you have a connection on Relationship Copilot.",
     settingsUrl ? `Choose which ones you get: ${settingsUrl}` : null,
     `Stop all of them: ${input.unsubscribeUrl}`,
+    `${SITE_NAME}, ${POSTAL_ADDRESS}`,
   ]
     .filter((x): x is string => !!x)
     .join("\n");
@@ -290,7 +292,7 @@ ${
               settingsUrl
                 ? ` <a href="${escapeHtml(settingsUrl)}" style="color:#6b5a66">Choose which ones you get</a> or`
                 : ""
-            } <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6b5a66">stop these emails</a>.</p>
+            } <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6b5a66">stop these emails</a>.<br />${escapeHtml(SITE_NAME)}, ${escapeHtml(POSTAL_ADDRESS)}</p>
           </td></tr>
         </table>
       </td></tr>
