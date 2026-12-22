@@ -90,8 +90,27 @@ describe("buildNotificationEmail", () => {
 
   it("announces a joined partner", () => {
     const e = buildNotificationEmail({ ...base, kind: "partner_joined", themName: "Sam" });
-    expect(e.subject).toBe("Sam joined — your first questions are ready");
+    expect(e.subject).toBe("Sam joined you on Relationship Copilot");
     expect(PREF_FOR_KIND.partner_joined).toBe("your_turn");
+    // The inviter may already have answered, and may never have opened the
+    // first set, so neither email nor push says something was unlocked.
+    const push = buildPushCopy("partner_joined", "Sam", "i");
+    expect(`${e.subject} ${e.text} ${push.body}`).not.toMatch(/unlocked|first questions/i);
+  });
+
+  it("tells an inviter their invite is still open, once and without guilt", () => {
+    const e = buildNotificationEmail({ ...base, kind: "invite_waiting", themName: "Sam Rivera" });
+    expect(PREF_FOR_KIND.invite_waiting).toBe("your_turn");
+    expect(e.subject).toBe("Your invite is still open");
+    expect(e.text).toContain("the only email we'll send about this invite");
+    expect(e.text).toContain(`Open your invite: ${base.instanceUrl}`);
+    expect(e.html.match(/border-radius:999px/g)).toHaveLength(1); // one button
+    // Nothing is sealed yet, and nobody has a name here.
+    expect(e.text).not.toMatch(/No peeking|Sam/);
+    expect(`${e.subject} ${e.text}`).not.toMatch(/still waiting|remind|forgot|don't miss|—/i);
+    expect(buildPushCopy("invite_waiting", null, "i").tag).toBe(
+      buildPushCopy("partner_joined", "Sam", "i").tag,
+    );
   });
 
   it("starts a new pair without saying who hasn't answered", () => {
@@ -110,7 +129,7 @@ describe("buildNotificationEmail", () => {
   });
 
   it("always links the action and the unsubscribe", () => {
-    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply", "first_question", "first_question_reminder"] as const) {
+    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply", "first_question", "first_question_reminder", "invite_waiting"] as const) {
       const e = buildNotificationEmail({ ...base, kind, themName: null });
       expect(e.text).toContain(base.instanceUrl);
       expect(e.text).toContain(base.unsubscribeUrl);
@@ -149,7 +168,7 @@ describe("buildNotificationEmail", () => {
   });
 
   it("never puts raw markup from a name into the HTML", () => {
-    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply", "turn_reminder", "first_question", "first_question_reminder"] as const) {
+    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply", "turn_reminder", "first_question", "first_question_reminder", "invite_waiting"] as const) {
       const e = buildNotificationEmail({ ...base, kind, themName: '"><script>x</script>' });
       expect(e.html).not.toContain("<script>");
     }
@@ -179,7 +198,7 @@ describe("buildPushCopy", () => {
   const kinds = ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply"] as const;
 
   it("uses a first name only and stays generic for lock screens", () => {
-    for (const kind of [...kinds, "turn_reminder", "first_question", "first_question_reminder"] as const) {
+    for (const kind of [...kinds, "turn_reminder", "first_question", "first_question_reminder", "invite_waiting"] as const) {
       const copy = buildPushCopy(kind, "Sam Rivera", "inst-1");
       expect(copy.title.length).toBeLessThanOrEqual(80);
       expect(copy.body.length).toBeLessThanOrEqual(200);

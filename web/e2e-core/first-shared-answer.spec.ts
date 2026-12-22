@@ -71,6 +71,17 @@ test("one answer each: the inviter answers while waiting, the joiner lands on th
   await visitor.goto(`/invite/${code}`);
   await expect(visitor.getByRole("heading", { name: "Sam invited you to connect" })).toBeVisible();
   await expect(visitor.getByText(/It starts with one question/)).toBeVisible();
+  await expect(visitor.getByText(/^Sam has already answered/)).toBeVisible();
+  await expect(visitor.locator("body")).not.toContainText(SAM_WORDS);
+
+  // One question counts as a first answer, and as one given before the join.
+  const { data: steps } = await admin
+    .from("connection_funnel_steps")
+    .select("step")
+    .eq("connection_id", connectionId);
+  expect(steps?.map((r) => r.step)).toEqual(
+    expect.arrayContaining(["first_question_answered", "answered_before_join"]),
+  );
 
   // Alex joins and lands on the very question Sam answered, without Sam's words.
   const a = await signedInPage(browser, alex.email, `/invite/${code}`);
@@ -115,6 +126,62 @@ test("a joiner nobody has answered for starts on today's single question", async
   await expect(a.getByRole("heading", { name: /waiting on them/i })).toBeVisible();
   await expect(a.getByText(/We'll email you when you've both answered/)).toBeVisible();
   await waitForEmail(sam.email, /^Alex answered — your turn/);
+});
+
+test("an inviter whose person hasn't joined gets one email, two days on, and only for a recent invite", async ({
+  browser,
+  request,
+}) => {
+  const invite = async (email: string) => {
+    const p = await signedInPage(browser, email, "/connections/new");
+    await p.getByText(/friend/i).first().click();
+    await p.getByRole("button", { name: /create & get invite link/i }).click();
+    await p.waitForURL(/\/connections\/[0-9a-f-]{36}#invite$/);
+    return { p, connectionId: p.url().split("/").pop()!.split("#")[0]! };
+  };
+  const madeHoursAgo = async (connectionId: string, hours: number) => {
+    const at = Date.now() - hours * 3_600_000;
+    const { error } = await admin
+      .from("connections")
+      .update({
+        timezone: daytimeZone(),
+        created_at: new Date(at).toISOString(),
+        invite_expires_at: new Date(at + 14 * 86_400_000).toISOString(),
+      })
+      .eq("id", connectionId);
+    expect(error).toBeNull();
+  };
+  const sam = await makeUser("sam-waiting", "Sam");
+  const old = await makeUser("old-waiting", "Olive");
+  const mine = await invite(sam.email);
+  const theirs = await invite(old.email);
+  await madeHoursAgo(mine.connectionId, 50);
+  await madeHoursAgo(theirs.connectionId, 24 * 9); // the backlog on the first run
+
+  const tick = async () => {
+    const res = await request.post("/api/cron/turn-reminder", {
+      headers: { authorization: `Bearer ${CRON_SECRET}` },
+    });
+    expect(res.status()).toBe(200);
+    return res.json();
+  };
+  const report = await tick();
+  expect(report.invite.status).toBe("ok");
+  const mail = await waitForEmail(sam.email, /^Your invite is still open/);
+  expect(mail.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+  await tick();
+  expect(await emailsTo(sam.email, /./)).toHaveLength(1);
+  expect(await emailsTo(old.email, /./)).toHaveLength(0);
+
+  // The list says what they can do, and the email's button opens the share
+  // buttons.
+  await mine.p.goto("/connections");
+  await expect(mine.p.getByText(/send them the link again/)).toBeVisible();
+  await expect(mine.p.getByText("Nothing waiting on you right now.")).toHaveCount(0);
+  const link = new URL(/Open your invite: (\S+)/.exec(mail.text)![1]!);
+  expect(link.hash).toBe("#invite");
+  await mine.p.goto(`${link.pathname}${link.search}${link.hash}`);
+  await expect(mine.p.getByRole("button", { name: "Copy link" })).toBeInViewport();
 });
 
 test("a joiner who drifts off hears once that an early answer is waiting", async ({

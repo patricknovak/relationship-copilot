@@ -49,7 +49,10 @@ type InvitePreview =
       createdBy: string | null;
       inviterName: string | null;
       note: string | null;
+      /** The inviter has answered something the joiner will land on. */
       inviterAnswered: boolean;
+      /** Joining leads to one question, not the whole first set. */
+      oneQuestion: boolean;
     }
   | { status: InviteFailureStatus };
 
@@ -116,11 +119,13 @@ async function loadInvitePreview(code: string): Promise<InvitePreview> {
           .eq("connection_id", conn!.id)
           .maybeSingle()
       : { data: null };
-  // Answer-first (0033): a boolean "they already answered", never content.
-  // Failure just hides the line.
-  const { data: answered } = await admin.rpc("invite_inviter_has_answered", {
-    p_code: normalized,
-  });
+  // Answer-first: booleans "they already answered" the first set (0033) or a
+  // single question (0051), never content. Failure, or 0051 not being applied
+  // yet, just hides the line.
+  const [{ data: answeredSet }, { data: answeredOne }] = await Promise.all([
+    admin.rpc("invite_inviter_has_answered", { p_code: normalized }),
+    admin.rpc("invite_inviter_answered_one", { p_code: normalized }),
+  ]);
 
   return {
     status: "ok",
@@ -129,7 +134,9 @@ async function loadInvitePreview(code: string): Promise<InvitePreview> {
     createdBy: conn!.created_by,
     inviterName,
     note: noteRow?.note ?? null,
-    inviterAnswered: answered === true,
+    inviterAnswered: answeredSet === true || answeredOne === true,
+    // Same order as lib/firstStep.ts: an answered single question comes first.
+    oneQuestion: answeredOne === true || answeredSet !== true,
   };
 }
 
@@ -270,9 +277,7 @@ export default async function InvitePage({
         </li>
         <li className="flex items-start gap-2.5">
           <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" />
-          {/* True unless the inviter answered the whole first set, which is
-              then where joining leads (lib/firstStep.ts). */}
-          {!invite.inviterAnswered && "It starts with one question. "}
+          {invite.oneQuestion && "It starts with one question. "}
           It&apos;s free, and you can leave anytime.
         </li>
       </ul>

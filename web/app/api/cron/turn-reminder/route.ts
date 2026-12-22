@@ -7,11 +7,12 @@ import { reportRequestError } from "@/lib/errorReporting";
 import { onePerRecipientInWindow } from "@/lib/reminderBatch";
 import { cronBatchSummary } from "@/lib/cronBatch";
 import { earlyAnswerCandidates } from "@/lib/earlyAnswerReminder";
+import { ensureOnboardingInstance } from "@/lib/onboarding";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// The hourly "it's on you" job. Three passes, all inside the connection's
+// The hourly "it's on you" job. Four passes, all inside the connection's
 // local 9am–8pm window, all through notifyUser (preference check and the
 // once-only claim in notification_log), and never more than one email per
 // person per run however many sets are waiting on them:
@@ -40,6 +41,11 @@ export const dynamic = "force-dynamic";
 //    migration isn't applied the pass reports "unavailable" and sends
 //    nothing.
 //
+// 4. Still waiting for them to join (migration 0051,
+//    invite_waiting_candidates). One email to the inviter, two to three days
+//    after the invite was made and only while its link works, then nothing.
+//    Same "unavailable" rule.
+//
 // Selection runs server-side: ids, a timezone and a first name only, never
 // answer content. Batches are capped (Worker subrequest budget); the
 // once-only log means the next hourly run takes whoever is left.
@@ -57,7 +63,8 @@ const SWEEP_REVEAL_MAX_HOURS = 24;
 const SWEEP_MAX = 50;
 const RECENT_NUDGE_HOURS = 22;
 const FIRST_MAX = 50;
-// PostgREST: function not found (migration 0048 or 0050 not applied yet).
+const INVITE_MAX = 50;
+// PostgREST: function not found (migration 0048, 0050 or 0051 not applied yet).
 const FUNCTION_NOT_FOUND = "PGRST202";
 
 type Counts = { candidates: number; outside_window: number; held: number; sent: number; skipped: number; failed: number };
@@ -152,7 +159,7 @@ async function run(req: Request) {
       .from("notification_log")
       .select("user_id")
       .in("user_id", recipients)
-      .in("kind", ["your_turn", "turn_reminder", "first_question", "first_question_reminder"])
+      .in("kind", ["your_turn", "turn_reminder", "first_question", "first_question_reminder", "invite_waiting"])
       .gte("sent_at", since);
     if (recentError) {
       // Without this check a backlog could go out hourly; skip the pass
@@ -211,7 +218,46 @@ async function run(req: Request) {
     }
   }
 
-  return NextResponse.json({ at: now.toISOString(), ...counts, more, sweep, first, config });
+  // --- 4. Nobody has joined yet --------------------------------------------
+  // The window, once per connection and the 22-hour quiet period are in SQL.
+  const invite: Counts & { status: "ok" | "unavailable" | "failed" } = { status: "ok", ...emptyCounts() };
+  const { data: waiting, error: waitingError } = await admin.rpc("invite_waiting_candidates", {
+    p_limit: INVITE_MAX,
+  });
+  if (waitingError) {
+    invite.status = waitingError.code === FUNCTION_NOT_FOUND ? "unavailable" : "failed";
+    if (invite.status === "failed") {
+      console.error("[turn-reminder] invite-waiting candidates failed", waitingError.code ?? "");
+    }
+  } else {
+    const rows = waiting ?? [];
+    invite.candidates = rows.length;
+    const batch = onePerRecipientInWindow(rows, now, SEND_HOUR_FROM, SEND_HOUR_TO, taken);
+    invite.outside_window = batch.outsideWindow;
+    invite.held = batch.held;
+    for (const pick of batch.send) {
+      // The once-only log is keyed on the first set, which exists only once
+      // the inviter has opened it. Creating it is what opening it does.
+      const instanceId =
+        pick.instance_id ?? (await ensureOnboardingInstance(admin, pick.connection_id));
+      if (!instanceId) {
+        invite.failed += 1;
+        continue;
+      }
+      const outcome = await notifyUser({
+        admin,
+        userId: pick.recipient_id,
+        instanceId,
+        connectionId: pick.connection_id,
+        kind: "invite_waiting",
+        themName: null,
+        recordConfigSkip: false,
+      });
+      tally(invite, outcome);
+    }
+  }
+
+  return NextResponse.json({ at: now.toISOString(), ...counts, more, sweep, first, invite, config });
 }
 
 export async function GET(req: Request) {

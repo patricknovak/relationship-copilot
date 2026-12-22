@@ -832,6 +832,7 @@ export default async function ConnectionPage({
       {/* Invite expired (or never issued) and still waiting on the other person */}
       {!inviteUrl && joinedCount < 2 && conn.status !== "archived" && (
         <section id="invite" className="mt-6 scroll-mt-24 rounded-2xl border border-amber-200 bg-amber-50/70 p-5 shadow-soft dark:border-amber-900/50 dark:bg-amber-950/30">
+          <ScrollToInvite />
           <h2 className="text-lg text-amber-900 dark:text-amber-200">
             Your invite link has expired
           </h2>

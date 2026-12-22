@@ -228,9 +228,12 @@ export async function notifyUser(input: {
     const path =
       input.kind === "partner_joined" ||
       input.kind === "first_question" ||
-      input.kind === "first_question_reminder"
+      input.kind === "first_question_reminder" ||
+      input.kind === "invite_waiting"
         ? `/connections/${input.connectionId}`
         : `/connections/${input.connectionId}/prompts/${input.instanceId}`;
+    // About the invite: open the share buttons.
+    const hash = input.kind === "invite_waiting" ? "#invite" : "";
 
     let emailed = false;
     let pushed = 0;
@@ -243,7 +246,7 @@ export async function notifyUser(input: {
             kind: input.kind,
             themName: input.themName,
             questionText: input.questionText ?? null,
-            instanceUrl: `${site}${path}?${lifecycleTags(input.kind)}`,
+            instanceUrl: `${site}${path}?${lifecycleTags(input.kind)}${hash}`,
             unsubscribeUrl: unsub,
           });
           const result = await sendEmail({
@@ -259,7 +262,7 @@ export async function notifyUser(input: {
       }
       if (pushOn && vapid) {
         const copy = buildPushCopy(input.kind, input.themName, input.instanceId);
-        pushed = await pushToUser(admin, input.userId, vapid, { ...copy, url: path });
+        pushed = await pushToUser(admin, input.userId, vapid, { ...copy, url: `${path}${hash}` });
       }
     } catch (err) {
       if (!emailed && pushed === 0) await release();
