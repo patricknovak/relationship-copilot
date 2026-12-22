@@ -11,6 +11,16 @@ export function isInviteCodeFormat(code: string): boolean {
   return /^[A-Z0-9]{8,12}$/i.test(code);
 }
 
+/**
+ * Where sign-in sends someone who came from an invite. Signing in from the
+ * invite page was their "yes", so the page joins them on arrival. Someone who
+ * was already signed in when they tapped the link is asked first: a link works
+ * once, and on a shared phone the account may be somebody else's.
+ */
+export function withJoinIntent(path: string): string {
+  return /^\/invite\/[^/?#]+$/.test(path) ? `${path}?join=1` : path;
+}
+
 export function buildInviteMessage(
   inviterName: string | null | undefined,
   url: string,

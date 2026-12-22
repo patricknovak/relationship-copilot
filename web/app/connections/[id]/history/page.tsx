@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +19,8 @@ const KIND_ICON: Record<string, IconName> = {
   quiz: "layers",
   challenge: "flame",
 };
+
+export const metadata: Metadata = { title: "Everything you've revealed" };
 
 // Everything this pair has revealed, newest first. Reads go through the
 // session client, so the RLS reveal gate decides what appears: an instance

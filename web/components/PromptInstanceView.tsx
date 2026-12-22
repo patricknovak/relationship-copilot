@@ -8,6 +8,8 @@ import NameNudge from "@/components/NameNudge";
 import { suggestedFirstName } from "@/lib/profileName";
 import { aiEnabled } from "@/lib/grok";
 import { freeBlueprintState } from "@/lib/freeBlueprint";
+import StageFocus from "@/components/StageFocus";
+import { STAGE_HEADING_ID } from "@/lib/stageHeading";
 import NudgePerson from "@/components/NudgePerson";
 import ReactionBar from "@/components/ReactionBar";
 import ShareMilestone from "@/components/ShareMilestone";
@@ -76,7 +78,7 @@ export default async function PromptInstanceView({
   const revealed = instance.status === "revealed";
   const [
     { data: tmpl },
-    { data: zone },
+    { data: conn },
     { data: responses },
     { data: othersAnswered },
     { count: joinedCount },
@@ -97,9 +99,7 @@ export default async function PromptInstanceView({
           .eq("id", instance.template_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
-    instance.kind === "daily"
-      ? supabase.from("connections").select("timezone").eq("id", connectionId).maybeSingle()
-      : Promise.resolve({ data: null }),
+    supabase.from("connections").select("timezone, status").eq("id", connectionId).maybeSingle(),
     supabase.from("prompt_responses").select("user_id, answers").eq("instance_id", instance.id),
     // Boolean-only: another member has content (no answer text). Needed when
     // you haven't answered yet — RLS hides their row until you share too.
@@ -171,13 +171,16 @@ export default async function PromptInstanceView({
   // earlier daily (opened from the hub's catch-up card, the history, or an
   // old link) is named by its date so nobody mistakes it for today's.
   if (instance.kind === "daily") {
-    heading = dailyHeading(instance.scheduled_for, todayIn(zone?.timezone));
+    heading = dailyHeading(instance.scheduled_for, todayIn(conn?.timezone));
   }
 
   const questions = instance.questions as PromptQuestion[];
   const myResponse = (responses ?? []).find((r) => r.user_id === user?.id);
   const myAnswers = (myResponse?.answers ?? {}) as AnswerMap;
   const answered = !!myResponse;
+  // Someone left, or an account was deleted: what was revealed stays
+  // readable, and nothing new can be written.
+  const closed = conn?.status === "archived" || conn?.status === "blocked";
   // A single question fits on a phone screen, so it is shown straight away:
   // no introduction to scroll past and no button that only scrolls.
   const single = questions.length === 1;
@@ -269,6 +272,7 @@ export default async function PromptInstanceView({
     return (
       <div className="page has-tabbar">
         <RevealWatcher instanceId={instance.id} />
+        <StageFocus instanceId={instance.id} stage="revealed" />
         <Link href={`/connections/${connectionId}`} className="back-link">
           <Icon name="arrow-left" className="h-4 w-4" />
           Back
@@ -294,7 +298,7 @@ export default async function PromptInstanceView({
                 </span>
                 <p className="eyebrow">{heading}</p>
               </div>
-              <h1 className="mt-4 text-display-md">{FIRST_REVEAL_UNLOCK.headline}</h1>
+              <h1 id={STAGE_HEADING_ID} tabIndex={-1} className="mt-4 text-display-md outline-none">{FIRST_REVEAL_UNLOCK.headline}</h1>
               <p className="mt-2 font-display text-xl text-brand-800 dark:text-brand-200">
                 {FIRST_REVEAL_UNLOCK.subhead}
               </p>
@@ -327,7 +331,7 @@ export default async function PromptInstanceView({
         ) : (
           <header className="mt-4">
             <p className="eyebrow">{heading}</p>
-            <h1 className="mt-2 text-display-md">{REVEALED.headline}</h1>
+            <h1 id={STAGE_HEADING_ID} tabIndex={-1} className="mt-2 text-display-md outline-none">{REVEALED.headline}</h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
               {REVEALED.body}
             </p>
@@ -445,6 +449,7 @@ export default async function PromptInstanceView({
                             </p>
                           ) : null;
                         }
+                        if (closed) return null;
                         const my = got.find((x) => x.user_id === user?.id)?.emoji ?? null;
                         return (
                           <ReactionBar
@@ -501,11 +506,58 @@ export default async function PromptInstanceView({
               </li>
             )}
           </ul>
-          <DiscussionForm instanceId={instance.id} connectionId={connectionId} />
+          {closed ? (
+            <p className="mt-4 text-sm text-ink-soft">
+              This connection is archived, so nothing new can be added here.
+            </p>
+          ) : (
+            <DiscussionForm instanceId={instance.id} connectionId={connectionId} />
+          )}
         </section>
 
         {isFirstReveal && !isPremium && aiOn && (
           <SoftPremiumCard freeBlueprintHref={freeBlueprintHref} />
+        )}
+      </div>
+    );
+  }
+
+  // ---- Closed before it could reveal ----
+  if (closed) {
+    return (
+      <div className="page has-tabbar">
+        <Link href={`/connections/${connectionId}`} className="back-link">
+          <Icon name="arrow-left" className="h-4 w-4" />
+          Back
+        </Link>
+        <section className="card mt-4">
+          <p className="eyebrow">{heading}</p>
+          <h1 className="mt-2 text-display-md">This connection is archived</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
+            Someone left before you had both shared, so this question
+            won&apos;t reveal and there&apos;s nothing to answer.
+            {answered && " What you wrote stays private to you."}
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <Link href="/connections" className="btn-primary">
+              All connections
+            </Link>
+          </div>
+        </section>
+        {answered && (
+          <ol className="mt-6 space-y-5">
+            {questions.map((q) => (
+              <li key={q.id} className="card">
+                <p className="font-display text-xl leading-snug text-ink">{q.text}</p>
+                <div className="answer-you mt-4">
+                  <p className="text-xs font-semibold text-ink-soft">You</p>
+                  <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed text-ink">
+                    {myAnswers[q.id]}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
         )}
       </div>
     );
@@ -525,6 +577,7 @@ export default async function PromptInstanceView({
     return (
       <div className="page has-tabbar">
         <RevealWatcher instanceId={instance.id} />
+        <StageFocus instanceId={instance.id} stage="waiting" />
         <Link href={`/connections/${connectionId}`} className="back-link">
           <Icon name="arrow-left" className="h-4 w-4" />
           Back
@@ -538,7 +591,7 @@ export default async function PromptInstanceView({
             </span>
             <div className="min-w-0">
               <p className="eyebrow">{heading}</p>
-              <h1 className="mt-1 text-display-md">
+              <h1 id={STAGE_HEADING_ID} tabIndex={-1} className="mt-1 text-display-md outline-none">
                 {partnerJoined ? WAITING_ON_THEM.headline : alone.headline}
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">

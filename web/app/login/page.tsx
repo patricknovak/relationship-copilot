@@ -1,3 +1,6 @@
+import { headers } from "next/headers";
+import { detectInAppBrowser } from "@/lib/inAppBrowser";
+import { CANONICAL_ORIGIN } from "@/lib/site";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { safeNextPath } from "@/lib/redirect";
 import { inviteCodeFromNext, loginIntentFromNext } from "@/lib/inviteStatus";
@@ -9,7 +12,7 @@ import LoginForm from "./LoginForm";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; switch?: string }>;
 }) {
   const params = await searchParams;
   const nextPath = safeNextPath(params.next, "");
@@ -20,7 +23,23 @@ export default async function LoginPage({
     inviterName = await lookupInviterDisplayName(intent.inviteCode);
   }
 
-  return <LoginForm nextPath={nextPath} inviterName={inviterName} />;
+  // Google refuses sign-in inside other apps' built-in browsers.
+  const inApp = detectInAppBrowser((await headers()).get("user-agent"));
+  // An invitee goes back to the invite; anyone else to this page.
+  const openPath =
+    intent.kind === "invitee"
+      ? nextPath
+      : `/login${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""}`;
+  const site = process.env.NEXT_PUBLIC_SITE_URL || CANONICAL_ORIGIN;
+
+  return (
+    <LoginForm
+      nextPath={nextPath}
+      inviterName={inviterName}
+      switchingAccount={params.switch === "1"}
+      inApp={inApp ? { browser: inApp, url: `${site}${openPath}` } : null}
+    />
+  );
 }
 
 /** Display name only — admin read of the open invite's creator profile. */

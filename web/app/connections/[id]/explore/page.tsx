@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +13,8 @@ const KIND_LABEL: Record<string, string> = {
   quiz: "Quiz",
   challenge: "Challenge",
 };
+
+export const metadata: Metadata = { title: "Quizzes & challenges" };
 
 export default async function ExplorePage({
   params,

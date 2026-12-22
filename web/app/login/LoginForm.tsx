@@ -16,6 +16,8 @@ import {
   loginSubhead,
   type LoginIntent,
 } from "@/lib/inviteStatus";
+import InAppBrowserNotice from "@/components/InAppBrowserNotice";
+import type { InAppBrowser } from "@/lib/inAppBrowser";
 import Turnstile from "@/components/Turnstile";
 import { Icon } from "@/components/ui/Icon";
 import { BrandTile } from "@/components/Brand";
@@ -32,11 +34,17 @@ const TURNSTILE_SITE_KEY = resolveTurnstileSiteKey(
 export default function LoginForm({
   nextPath,
   inviterName,
+  switchingAccount = false,
+  inApp = null,
 }: {
   /** Already validated with safeNextPath (may be empty). */
   nextPath: string;
   /** Display name only — never an ID. Null when unknown or not an invitee. */
   inviterName: string | null;
+  /** They just signed out to use another account: let Google ask which. */
+  switchingAccount?: boolean;
+  /** Set inside another app's browser, where Google sign-in is refused. */
+  inApp?: { browser: InAppBrowser; url: string } | null;
 }) {
   const intent: LoginIntent = loginIntentFromNext(nextPath || null);
   const headline = loginHeadline(intent, inviterName);
@@ -50,7 +58,9 @@ export default function LoginForm({
   const [oauthLoading, setOauthLoading] = useState<OAuthProvider | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
-  const [emailOpen, setEmailOpen] = useState(ENABLED_PROVIDERS.length === 0);
+  const [emailOpen, setEmailOpen] = useState(
+    ENABLED_PROVIDERS.length === 0 || !!inApp,
+  );
   const emailInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -132,7 +142,13 @@ export default function LoginForm({
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo },
+      options: {
+        redirectTo,
+        // Without this Google silently picks the account that just left.
+        ...(switchingAccount && provider === "google"
+          ? { queryParams: { prompt: "select_account" } }
+          : {}),
+      },
     });
     if (error) {
       setOauthLoading(null);
@@ -144,7 +160,7 @@ export default function LoginForm({
     }
   }
 
-  const googleEnabled = ENABLED_PROVIDERS.includes("google");
+  const googleEnabled = ENABLED_PROVIDERS.includes("google") && !inApp;
   const otherProviders = ENABLED_PROVIDERS.filter((p) => p !== "google");
 
   return (
@@ -182,6 +198,12 @@ export default function LoginForm({
           <p className="eyebrow">Sign in</p>
           <h1 className="mt-2 text-display-md">{headline}</h1>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{subhead}</p>
+
+          {inApp && ENABLED_PROVIDERS.includes("google") && (
+            <div className="mt-6">
+              <InAppBrowserNotice browser={inApp.browser} url={inApp.url} />
+            </div>
+          )}
 
           {/* Google is the primary door until cross-device email is proven. */}
           {googleEnabled && (
@@ -267,7 +289,7 @@ export default function LoginForm({
               <div className="space-y-3">
                 <div role="status" className="flex items-start gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 text-sm text-brand-800 dark:border-brand-800/60 dark:bg-brand-900/30 dark:text-brand-200">
                   <Icon name="mail" className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>Check your inbox for a sign-in link. It works on any device.</span>
+                  <span>Check your inbox for a sign-in link. Open it on this device, in this same browser if you can.</span>
                 </div>
                 <button
                   type="button"

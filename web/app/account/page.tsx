@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { createBillingPortal } from "@/app/actions/billing";
@@ -18,6 +19,8 @@ type Intake = {
   values?: string;
   attachment?: { style?: keyof typeof ATTACHMENT_BLURB };
 };
+
+export const metadata: Metadata = { title: "Your account" };
 
 export default async function AccountPage({
   searchParams,

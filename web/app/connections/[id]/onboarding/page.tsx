@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import PromptInstanceView from "@/components/PromptInstanceView";
+
+export const metadata: Metadata = { title: "Your first questions" };
 
 export default async function OnboardingPage({
   params,

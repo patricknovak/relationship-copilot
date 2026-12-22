@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { signInVia } from "@/lib/signInCopy";
 import { createClient, getUser } from "@/lib/supabase/server";
@@ -86,6 +87,8 @@ const STATUS_LABEL: Record<string, string> = {
   archived: "Archived",
   blocked: "Blocked",
 };
+
+export const metadata: Metadata = { title: "Your connections" };
 
 export default async function ConnectionsPage() {
   const supabase = await createClient();

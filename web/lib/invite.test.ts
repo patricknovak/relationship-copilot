@@ -5,6 +5,7 @@ import {
   smsHref,
   whatsappHref,
   inviteExpired,
+  withJoinIntent,
 } from "./invite";
 
 const URL_ = "https://relationshipcopilot.com/invite/ABC123";
@@ -106,5 +107,14 @@ describe("inviteExpired", () => {
     expect(inviteExpired(null, now)).toBe(false);
     expect(inviteExpired(undefined, now)).toBe(false);
     expect(inviteExpired("not a date", now)).toBe(false);
+  });
+});
+
+describe("withJoinIntent", () => {
+  it("marks only an invite someone signed in for", () => {
+    expect(withJoinIntent("/invite/ABC12345")).toBe("/invite/ABC12345?join=1");
+    expect(withJoinIntent("/invite/ABC12345?join=1")).toBe("/invite/ABC12345?join=1");
+    expect(withJoinIntent("/connections/new")).toBe("/connections/new");
+    expect(withJoinIntent("/invite/ABC/opengraph-image")).toBe("/invite/ABC/opengraph-image");
   });
 });

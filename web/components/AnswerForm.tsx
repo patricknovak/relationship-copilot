@@ -6,6 +6,7 @@ import Link from "next/link";
 import { submitResponse } from "@/app/actions/prompts";
 import { MICROCOPY } from "@/lib/firstRevealCopy";
 import SafetySupport from "@/components/SafetySupport";
+import { requestStageFocus } from "@/components/StageFocus";
 import type { PromptQuestion } from "@/lib/database.types";
 import { Icon } from "@/components/ui/Icon";
 
@@ -41,9 +42,14 @@ export default function AnswerForm({
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const hydrated = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
-  // Restore any local draft on mount (drafts are newer than server state).
+  // Restore any local draft on mount (drafts are newer than server state),
+  // then take in whatever was typed or tapped before this script was running.
+  // On a slow phone the page shows long before that: the words stayed in the
+  // box, but the form counted "0 of 1 answered" and the button stayed off.
   useEffect(() => {
+    const early = readEarlyAnswers(formRef.current, questions, initialAnswers);
     try {
       const raw = localStorage.getItem(draftKey);
       if (raw) {
@@ -55,6 +61,9 @@ export default function AnswerForm({
       }
     } catch {
       /* corrupt or unavailable storage — start from server state */
+    }
+    if (Object.keys(early).length) {
+      setAnswers((prev) => mergeEarlyAnswers(prev, early));
     }
     hydrated.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,6 +104,7 @@ export default function AnswerForm({
       } catch {
         /* ignore */
       }
+      requestStageFocus(instanceId);
       if (result?.safety) setSupport("high");
       else if (result?.gentle) setSupport("elevated");
       setSaved(true);
@@ -105,7 +115,7 @@ export default function AnswerForm({
   const pct = questions.length ? Math.round((answeredCount / questions.length) * 100) : 0;
 
   return (
-    <form onSubmit={submit} className="mt-6 space-y-5">
+    <form ref={formRef} onSubmit={submit} className="mt-6 space-y-5">
       {restoredDraft && !answered && (
         <p className="flex items-center gap-2 rounded-2xl border border-brand-200 bg-brand-50/70 px-4 py-2.5 text-sm text-brand-800 dark:border-brand-800/60 dark:bg-brand-900/20 dark:text-brand-200">
           <Icon name="history" className="h-4 w-4 shrink-0" />
@@ -204,6 +214,37 @@ export default function AnswerForm({
       </div>
     </form>
   );
+}
+
+/** Early words win over an empty box, but never replace a longer draft that
+ *  was restored a moment later: those are kept, with the new words after. */
+function mergeEarlyAnswers(current: AnswerMap, early: AnswerMap): AnswerMap {
+  const next = { ...current };
+  for (const [id, value] of Object.entries(early)) {
+    const had = (current[id] ?? "").trim();
+    if (had.includes(value.trim())) continue;
+    next[id] = had ? `${had}\n${value}` : value;
+  }
+  return next;
+}
+
+/** Answers in the page that the form's state has not seen: filled in before
+ *  React was listening. Only ones that differ from what the server rendered. */
+function readEarlyAnswers(
+  form: HTMLFormElement | null,
+  questions: PromptQuestion[],
+  rendered: AnswerMap,
+): AnswerMap {
+  const early: AnswerMap = {};
+  if (!form) return early;
+  const data = new FormData(form);
+  for (const q of questions) {
+    const value = data.get(`q_${q.id}`);
+    if (typeof value === "string" && value.trim() && value !== (rendered[q.id] ?? "")) {
+      early[q.id] = value;
+    }
+  }
+  return early;
 }
 
 function isGroup(q: PromptQuestion) {
