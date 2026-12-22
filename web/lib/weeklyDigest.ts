@@ -141,16 +141,14 @@ export async function runWeeklyDigest(
     await admin.from("safety_events").insert({
       user_id: userId,
       category: signal.categories[0] ?? "abuse",
-      surfaced_resources: { categories: signal.categories } as Json,
+      surfaced_resources: { categories: signal.categories, source: "shared_answers" } as Json,
     });
     await finalizeInsightClaim(admin, claimId, {
       summary: "Support resources",
-      payload: { safety: true, categories: signal.categories } as Json,
-      safety_flags: {
-        severity: "high",
-        categories: signal.categories,
-        reviewed: false,
-      } as Json,
+      // Both people can read this row, so it says only that support is shown.
+      // The detail for review is in the safety event above.
+      payload: { safety: true } as Json,
+      safety_flags: { severity: "high" } as Json,
     });
     await logAudit(userId, "digest.withheld_safety", connectionId, { mode });
     return "withheld";
@@ -177,10 +175,7 @@ export async function runWeeklyDigest(
     summary: digest.reflection.slice(0, 200),
     payload: digest as unknown as Json,
     model: grokModel(),
-    safety_flags: {
-      severity: signal.severity,
-      categories: signal.categories,
-    } as Json,
+    safety_flags: { severity: signal.severity } as Json,
   });
   await logAudit(userId, mode === "auto" ? "digest.auto_generate" : "digest.generate", connectionId);
   return "ok";

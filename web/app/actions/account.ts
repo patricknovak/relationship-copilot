@@ -33,17 +33,51 @@ export async function deleteAccount(
   if (!user) redirect("/login");
 
   const admin = createAdminClient();
+  const failed = (step: string, message: string): { error: string } => {
+    console.error(`account deletion: ${step} failed`, message);
+    return {
+      error:
+        "We couldn't finish deleting your account. Try again in a minute, or email privacy@relationshipcopilot.com and we'll complete it.",
+    };
+  };
+
+  // Read everything the steps below depend on before changing anything. A
+  // failed read is not "nothing there": taken as empty, it would leave shared
+  // reflections behind, treat a partner's connection as nobody's, or skip
+  // the billing cancellation.
+  const { data: memberships, error: membershipsError } = await admin
+    .from("connection_members")
+    .select("connection_id")
+    .eq("user_id", user.id);
+  if (membershipsError) return failed("memberships read", membershipsError.message);
+  const connIds = (memberships ?? []).map((m) => m.connection_id);
+
+  // Split connections by whether anyone else is in them.
+  let shared: string[] = [];
+  let orphaned: string[] = [];
+  if (connIds.length) {
+    const { data: others, error: othersError } = await admin
+      .from("connection_members")
+      .select("connection_id")
+      .in("connection_id", connIds)
+      .neq("user_id", user.id);
+    if (othersError) return failed("partners read", othersError.message);
+    const withPartner = new Set((others ?? []).map((o) => o.connection_id));
+    shared = connIds.filter((id) => withPartner.has(id));
+    orphaned = connIds.filter((id) => !withPartner.has(id));
+  }
 
   // Stop billing first, before anything is deleted. If Stripe will not
   // confirm the cancellation, deleting anyway would leave a subscription
   // charging someone who no longer has an account to cancel it from, so stop
   // here with nothing removed and let them retry or cancel in the portal.
   // A subscription Stripe no longer knows, or one already ended, is fine.
-  const { data: sub } = await admin
+  const { data: sub, error: subError } = await admin
     .from("subscriptions")
     .select("stripe_subscription_id, status")
     .eq("user_id", user.id)
     .maybeSingle();
+  if (subError) return failed("subscription read", subError.message);
   if (sub?.stripe_subscription_id && !ENDED_STATUSES.has(sub.status)) {
     try {
       await getStripe().subscriptions.cancel(sub.stripe_subscription_id);
@@ -58,40 +92,30 @@ export async function deleteAccount(
     }
   }
 
-  const { data: memberships } = await admin
-    .from("connection_members")
-    .select("connection_id")
-    .eq("user_id", user.id);
-  const connIds = (memberships ?? []).map((m) => m.connection_id);
+  // Each step must succeed before the next: once the account itself is gone
+  // nothing would come back to finish the job. All of them can be repeated.
+  if (shared.length) {
+    // Archived first, so nothing new can be generated from these answers
+    // while the rest of this runs.
+    const { error } = await admin
+      .from("connections")
+      .update({ status: "archived" })
+      .in("id", shared);
+    if (error) return failed("archive", error.message);
 
-  if (connIds.length) {
     // Shared insights (Blueprints, digests) are derived from this user's
     // answers — remove them. Per-user insights for the partner survive.
-    await admin
+    const { error: insightsError } = await admin
       .from("relationship_insights")
       .delete()
-      .in("connection_id", connIds)
+      .in("connection_id", shared)
       .eq("audience", "shared");
-
-    // Split connections by whether anyone else is in them.
-    const { data: others } = await admin
-      .from("connection_members")
-      .select("connection_id")
-      .in("connection_id", connIds)
-      .neq("user_id", user.id);
-    const withPartner = new Set((others ?? []).map((o) => o.connection_id));
-
-    const orphaned = connIds.filter((id) => !withPartner.has(id));
-    if (orphaned.length) {
-      await admin.from("connections").delete().in("id", orphaned);
-    }
-    const shared = connIds.filter((id) => withPartner.has(id));
-    if (shared.length) {
-      await admin
-        .from("connections")
-        .update({ status: "archived" })
-        .in("id", shared);
-    }
+    if (insightsError) return failed("insights delete", insightsError.message);
+  }
+  if (orphaned.length) {
+    // Nobody else is in these; everything in them goes with the row.
+    const { error } = await admin.from("connections").delete().in("id", orphaned);
+    if (error) return failed("connections delete", error.message);
   }
 
   // Logged before deletion; the FK sets user_id to null so the trail survives.
@@ -100,13 +124,7 @@ export async function deleteAccount(
   // Deleting the auth user cascades: profile → responses, discussions,
   // memberships, safety events, subscription.
   const { error } = await admin.auth.admin.deleteUser(user.id);
-  if (error) {
-    console.error("account deletion: deleteUser failed", error.message);
-    return {
-      error:
-        "We couldn't finish deleting your account. Try again in a minute, or email privacy@relationshipcopilot.com and we'll complete it.",
-    };
-  }
+  if (error) return failed("deleteUser", error.message);
 
   await supabase.auth.signOut();
   redirect("/");

@@ -107,7 +107,8 @@ export default function PrivacyPage() {
           permanently removes your profile, your answers, and your activity; a
           person you shared a connection with keeps their own answers, and the
           connection is archived for them. Shared AI reflections derived from
-          your answers are removed.
+          your answers are removed. A shared list of things you were trying
+          together stays with the other person, without your name on it.
         </p>
 
         <h2 className="text-lg font-semibold text-ink">Children</h2>

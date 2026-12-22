@@ -38,7 +38,6 @@ const NOTICES: Record<string, string> = {
 
 type Payload = {
   safety?: boolean;
-  categories?: string[];
   strengths?: string[];
   shared_goals?: string[];
   focus_areas?: string[];
