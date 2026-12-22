@@ -6,6 +6,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
+import { isClosedConnection } from "@/lib/connectionStatus";
 import { emailConfigured, sendEmail } from "@/lib/email";
 import { reportRequestError } from "@/lib/errorReporting";
 import { emailConfigProblem, missingForEmail } from "@/lib/notifyConfig";
@@ -290,6 +291,24 @@ export async function notifyUser(input: {
   }
 }
 
+// Someone who left a connection hears nothing more about it. The hourly jobs
+// already pick live connections only (SQL); this is the same rule for the
+// notifications sent straight after an action. A failed read counts as not
+// live: the hourly sweep retries a missed "your turn" or reveal, while an
+// email to someone who left cannot be taken back.
+async function connectionIsLive(admin: Admin, connectionId: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from("connections")
+    .select("status")
+    .eq("id", connectionId)
+    .maybeSingle();
+  if (error) {
+    console.error("[notify] connection read failed", error.code ?? "");
+    return false;
+  }
+  return !!data && !isClosedConnection(data.status);
+}
+
 // After a member submits: tell the other member it's their turn, or that the
 // reveal is open. `actorUserId` is the submitter (already authenticated and a
 // member, or the RLS upsert would have failed).
@@ -308,6 +327,7 @@ export async function notifyOtherMembersAfterSubmit(input: {
   }
   const admin = createAdminClient();
   try {
+    if (!(await connectionIsLive(admin, input.connectionId))) return;
     const { data: members } = await admin
       .from("connection_members")
       .select("user_id")
@@ -406,6 +426,7 @@ export async function notifyDiscussionReply(input: {
   }
   const admin = createAdminClient();
   try {
+    if (!(await connectionIsLive(admin, input.connectionId))) return;
     const { data: members } = await admin
       .from("connection_members")
       .select("user_id")
