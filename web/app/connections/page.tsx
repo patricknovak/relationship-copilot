@@ -5,6 +5,7 @@ import { connectionLabel } from "@/lib/relationships";
 import { dailyBadge, dailyState, firstSetBadge, todayIn, todayUtc } from "@/lib/dailyState";
 import { fetchOthersHaveAnswered } from "@/lib/othersHaveAnswered";
 import { PREMIUM_MONTHLY_DISPLAY } from "@/lib/pricing";
+import { connectionsSummary } from "@/lib/connectionsSummary";
 import type { ConnectionType } from "@/lib/database.types";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon, TYPE_ICON, TYPE_TINT } from "@/components/ui/Icon";
@@ -59,7 +60,11 @@ function ConnectionList({ items }: { items: ConnectionRow[] }) {
                   <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${TYPE_TINT[c.type]}`}>
                     <Icon name={TYPE_ICON[c.type]} className="h-2.5 w-2.5" strokeWidth={2.2} />
                   </span>
-                  {c.them ? connectionLabel(c.type) : (STATUS_LABEL[c.status] ?? c.status)}
+                  {c.them
+                    ? connectionLabel(c.type)
+                    : pending
+                      ? "Open it to send your invite link"
+                      : (STATUS_LABEL[c.status] ?? c.status)}
                 </p>
               </div>
               <Icon
@@ -250,6 +255,7 @@ export default async function ConnectionsPage() {
 
   const live = rows.filter((c) => c.status !== "archived");
   const yourTurn = live.filter((c) => c.badge?.tone === "action").length;
+  const awaitingJoin = live.filter((c) => c.status === "pending").length;
 
   return (
     <div className="page has-tabbar">
@@ -259,9 +265,7 @@ export default async function ConnectionsPage() {
           <h1 className="mt-2 text-display-md">Your connections</h1>
           {live.length > 0 && (
             <p className="mt-2 text-sm text-ink-soft">
-              {yourTurn > 0
-                ? `${yourTurn} waiting on you.`
-                : "Nothing waiting on you right now."}
+              {connectionsSummary({ yourTurn, awaitingJoin })}
             </p>
           )}
         </div>

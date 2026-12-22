@@ -390,13 +390,13 @@ export interface Database {
         Row: {
           instance_id: string;
           user_id: string;
-          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder" | "first_question" | "first_question_reminder";
+          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder" | "first_question" | "first_question_reminder" | "invite_waiting";
           sent_at: string;
         };
         Insert: {
           instance_id: string;
           user_id: string;
-          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder" | "first_question" | "first_question_reminder";
+          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder" | "first_question" | "first_question_reminder" | "invite_waiting";
         };
         Update: never;
         Relationships: [];
@@ -513,6 +513,26 @@ export interface Database {
       invite_inviter_has_answered: {
         Args: { p_code: string };
         Returns: boolean;
+      };
+      // Migration 0051: service role only, boolean only.
+      invite_inviter_answered_one: {
+        Args: { p_code: string };
+        Returns: boolean;
+      };
+      // Migration 0051: service role only; ids and a timezone.
+      invite_waiting_candidates: {
+        Args: {
+          p_min_hours?: number;
+          p_max_hours?: number;
+          p_quiet_hours?: number;
+          p_limit?: number;
+        };
+        Returns: {
+          instance_id: string | null;
+          connection_id: string;
+          recipient_id: string;
+          timezone: string | null;
+        }[];
       };
       // Mission Control dashboard only (migration 0045): passcode-gated
       // aggregate counts. Not called by the app.

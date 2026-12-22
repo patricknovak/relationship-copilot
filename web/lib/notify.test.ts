@@ -103,6 +103,15 @@ describe("notifyUser", () => {
     );
   });
 
+  it("opens the share buttons from the invite email", async () => {
+    sendEmail.mockResolvedValue({ sent: true, id: "e1" });
+    const { admin } = fakeAdmin(claimed);
+    expect(await notifyUser({ admin, ...input, kind: "invite_waiting", themName: null })).toBe("sent");
+    expect(sendEmail.mock.calls[0][0].text).toContain(
+      `/connections/conn-1?${lifecycleTags("invite_waiting")}#invite`,
+    );
+  });
+
   it("releases the claim when nothing was delivered, so a later run can retry", async () => {
     sendEmail.mockResolvedValue({ sent: false, reason: "rejected" });
     const { admin, calls } = fakeAdmin(claimed);
