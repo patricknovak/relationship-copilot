@@ -23,9 +23,12 @@ import {
   REVEALED,
   WAITING_ON_THEM,
   WAITING_ON_YOU,
+  whatHappensNext,
 } from "@/lib/firstRevealCopy";
 import type { PromptQuestion } from "@/lib/database.types";
 import { dailyHeading, todayIn } from "@/lib/dailyState";
+import { emailReady } from "@/lib/notify";
+import { parseNotificationPrefs } from "@/lib/notifications";
 
 type AnswerMap = Record<string, string>;
 
@@ -109,7 +112,7 @@ export default async function PromptInstanceView({
       .eq("connection_id", connectionId)
       .not("joined_at", "is", null),
     user
-      ? supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+      ? supabase.from("profiles").select("display_name, preferences").eq("id", user.id).maybeSingle()
       : Promise.resolve({ data: null }),
     // The daily pool is deep but finite; once a pair has seen every question
     // for their type, ensure_daily_prompt repeats one. A repeat is a chance to
@@ -175,6 +178,9 @@ export default async function PromptInstanceView({
   const myResponse = (responses ?? []).find((r) => r.user_id === user?.id);
   const myAnswers = (myResponse?.answers ?? {}) as AnswerMap;
   const answered = !!myResponse;
+  // A single question fits on a phone screen, so it is shown straight away:
+  // no introduction to scroll past and no button that only scrolls.
+  const single = questions.length === 1;
   const partnerJoined = (joinedCount ?? 0) >= 2;
   const inviteHref = `/connections/${connectionId}#invite`;
   const myName = me?.display_name?.trim() || null;
@@ -208,8 +214,15 @@ export default async function PromptInstanceView({
   ) : null;
 
   // Invitees reach the questions before they have named themselves.
+  // Above a long set, but below a single question: there it would push the
+  // question itself off a phone screen.
   const nameNudge =
-    user && !myName ? <NameNudge suggested={suggestedFirstName(user.user_metadata)} /> : null;
+    user && !myName ? (
+      <NameNudge
+        suggested={suggestedFirstName(user.user_metadata)}
+        label={single ? "What should we call you?" : undefined}
+      />
+    ) : null;
 
   const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
   const connectionUrl = `${site}/connections/${connectionId}`;
@@ -333,6 +346,10 @@ export default async function PromptInstanceView({
             </div>
           </header>
         )}
+
+        {/* Someone who answered before naming themselves: the reveal comes
+            first, then the name their person will see. */}
+        {nameNudge}
 
         {scored && (
           <section className="card mt-10">
@@ -496,6 +513,15 @@ export default async function PromptInstanceView({
 
   // ---- Waiting on them (you've answered; they haven't) ----
   if (answered && !othersAnswered) {
+    const prefs = parseNotificationPrefs(me?.preferences);
+    const next = whatHappensNext({
+      partnerJoined,
+      emailJoined: emailReady() && prefs.your_turn,
+      emailRevealed: emailReady() && prefs.revealed,
+    });
+    const alone = single
+      ? { headline: ANSWER_FIRST.oneAnsweredHeadline, body: ANSWER_FIRST.oneAnsweredBody }
+      : { headline: ANSWER_FIRST.answeredHeadline, body: ANSWER_FIRST.answeredBody };
     return (
       <div className="page has-tabbar">
         <RevealWatcher instanceId={instance.id} />
@@ -513,11 +539,14 @@ export default async function PromptInstanceView({
             <div className="min-w-0">
               <p className="eyebrow">{heading}</p>
               <h1 className="mt-1 text-display-md">
-                {partnerJoined ? WAITING_ON_THEM.headline : ANSWER_FIRST.answeredHeadline}
+                {partnerJoined ? WAITING_ON_THEM.headline : alone.headline}
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
-                {partnerJoined ? WAITING_ON_THEM.body : ANSWER_FIRST.answeredBody}
+                {partnerJoined ? WAITING_ON_THEM.body : alone.body}
               </p>
+              {next && (
+                <p className="mt-2 max-w-xl text-sm font-medium leading-relaxed text-ink">{next}</p>
+              )}
             </div>
           </div>
           <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -530,7 +559,7 @@ export default async function PromptInstanceView({
               </Link>
             )}
             <a href="#review-answers" className="btn-secondary">
-              {WAITING_ON_THEM.secondaryCta}
+              {single ? ANSWER_FIRST.oneReviewCta : WAITING_ON_THEM.secondaryCta}
             </a>
           </div>
           <p className="mt-4 text-sm text-ink-faint">{WAITING_ON_THEM.helper}</p>
@@ -564,7 +593,7 @@ export default async function PromptInstanceView({
           <Icon name="arrow-left" className="h-4 w-4" />
           Back
         </Link>
-        {nameNudge}
+        {!single && nameNudge}
         {repeatNote}
         <div className="card-hero mt-4">
           <div className="flex items-center justify-between gap-3">
@@ -575,19 +604,23 @@ export default async function PromptInstanceView({
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
             {WAITING_ON_YOU.body}
           </p>
-          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-paper-warm px-3 py-1.5 text-sm text-ink-soft">
-            <LockIcon />
-            {WAITING_ON_YOU.trustLine}
-          </p>
-          <div className="mt-5">
-            <a href="#answer-form" className="btn-primary">
-              {WAITING_ON_YOU.primaryCta}
-              <Icon name="arrow-right" className="h-4 w-4" />
-            </a>
-          </div>
+          {!single && (
+            <>
+              <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-paper-warm px-3 py-1.5 text-sm text-ink-soft">
+                <LockIcon />
+                {WAITING_ON_YOU.trustLine}
+              </p>
+              <div className="mt-5">
+                <a href="#answer-form" className="btn-primary">
+                  {WAITING_ON_YOU.primaryCta}
+                  <Icon name="arrow-right" className="h-4 w-4" />
+                </a>
+              </div>
+            </>
+          )}
         </div>
-        <div id="answer-form" className="mt-10 scroll-mt-24">
-          <h2 className="text-lg">{heading}</h2>
+        <div id="answer-form" className={`${single ? "mt-6" : "mt-10"} scroll-mt-24`}>
+          {!single && <h2 className="text-lg">{heading}</h2>}
           <AnswerForm
             instanceId={instance.id}
             connectionId={connectionId}
@@ -597,6 +630,7 @@ export default async function PromptInstanceView({
             answered={answered}
           />
         </div>
+        {single && nameNudge}
       </div>
     );
   }
@@ -609,34 +643,38 @@ export default async function PromptInstanceView({
         <Icon name="arrow-left" className="h-4 w-4" />
         Back
       </Link>
-      {nameNudge}
+      {!single && nameNudge}
       {repeatNote}
       <div className="mt-4">
         <p className="eyebrow">{heading}</p>
         <h1 className="mt-2 text-display-md">{EMPTY_STATE.headline}</h1>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
-          {EMPTY_STATE.body}
-        </p>
-        <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-paper-warm px-3 py-1.5 text-xs text-ink-soft">
-          <LockIcon />
-          {EMPTY_STATE.trustLine}
-        </p>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <a href="#answer-form" className="btn-primary">
-            {EMPTY_STATE.primaryCta}
-            <Icon name="arrow-right" className="h-4 w-4" />
-          </a>
-          {!partnerJoined && (
-            <Link href={inviteHref} className="btn-secondary">
-              <Icon name="send" className="h-4 w-4" />
-              {EMPTY_STATE.secondaryCta}
-            </Link>
-          )}
-        </div>
+        {!single && (
+          <>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-soft">
+              {EMPTY_STATE.body}
+            </p>
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-paper-warm px-3 py-1.5 text-xs text-ink-soft">
+              <LockIcon />
+              {EMPTY_STATE.trustLine}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <a href="#answer-form" className="btn-primary">
+                {EMPTY_STATE.primaryCta}
+                <Icon name="arrow-right" className="h-4 w-4" />
+              </a>
+              {!partnerJoined && (
+                <Link href={inviteHref} className="btn-secondary">
+                  <Icon name="send" className="h-4 w-4" />
+                  {EMPTY_STATE.secondaryCta}
+                </Link>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
-      <div id="answer-form" className="mt-10 scroll-mt-24">
-        <h2 className="text-lg">{heading}</h2>
+      <div id="answer-form" className={`${single ? "" : "mt-10"} scroll-mt-24`}>
+        {!single && <h2 className="text-lg">{heading}</h2>}
         <AnswerForm
           instanceId={instance.id}
           connectionId={connectionId}
@@ -646,6 +684,7 @@ export default async function PromptInstanceView({
           answered={answered}
         />
       </div>
+      {single && nameNudge}
     </div>
   );
 }

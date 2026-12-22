@@ -4,7 +4,8 @@ import { CONNECTION_TYPES, FREE_CONNECTION_CAP } from "@/lib/relationships";
 import PendingButton from "@/components/PendingButton";
 import NoticeBanner from "@/components/NoticeBanner";
 import TimezoneField from "@/components/TimezoneField";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
+import { suggestedFirstName } from "@/lib/profileName";
 import { parseQuestionsListParam } from "@/lib/questionsCta";
 import type { ConnectionType, PromptQuestion } from "@/lib/database.types";
 import { Icon, TYPE_ICON, TYPE_TINT } from "@/components/ui/Icon";
@@ -24,14 +25,21 @@ export default async function NewConnectionPage({
   // readable under RLS by any signed-in user). Pick a different type via
   // ?type= to see its pack; the radio itself submits the form as before.
   const supabase = await createClient();
-  const { data: pack } = await supabase
-    .from("prompt_templates")
-    .select("questions, title")
-    .eq("kind", "onboarding")
-    .eq("active", true)
-    .eq("relationship_type", preselected)
-    .limit(1)
-    .maybeSingle();
+  const user = await getUser();
+  const [{ data: pack }, { data: me }] = await Promise.all([
+    supabase
+      .from("prompt_templates")
+      .select("questions, title")
+      .eq("kind", "onboarding")
+      .eq("active", true)
+      .eq("relationship_type", preselected)
+      .limit(1)
+      .maybeSingle(),
+    user
+      ? supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const needsName = !!user && !me?.display_name?.trim();
   const preview = Array.isArray(pack?.questions)
     ? (pack.questions as PromptQuestion[]).slice(0, 3).map((q) => q.text)
     : [];
@@ -102,6 +110,29 @@ export default async function NewConnectionPage({
             </label>
           ))}
         </fieldset>
+
+        {/* "Invite your person" skips the profile step, so ask here: the
+            invite is much easier to trust with a name on it. */}
+        {needsName && (
+          <div className="card">
+            <label className="block text-sm font-semibold text-ink" htmlFor="display_name">
+              Your name
+            </label>
+            <p className="mt-0.5 text-xs text-ink-faint">So they know who the invite is from.</p>
+            <input
+              id="display_name"
+              name="display_name"
+              required
+              pattern=".*\S.*"
+              title="Please enter your name"
+              maxLength={80}
+              autoComplete="given-name"
+              autoCapitalize="words"
+              defaultValue={suggestedFirstName(user.user_metadata)}
+              className="input mt-1.5"
+            />
+          </div>
+        )}
 
         <PendingButton className="btn-primary btn-lg w-full" pendingLabel="Creating…">
           Create &amp; get invite link

@@ -67,8 +67,8 @@ export const INVITE_FAILURE_COPY: Record<
   },
   used: {
     title: "This invite has already been used",
-    body: "Invite links work once.",
-    askPartner: "Ask the person who invited you to send a new link.",
+    body: "Links work once. If you're the one who joined with it, your connection is waiting for you.",
+    askPartner: "If that wasn't you, ask the person who invited you to send a new link.",
     startOwnLabel: "Start your own connection",
     connectionsLabel: "Go to my connections",
   },

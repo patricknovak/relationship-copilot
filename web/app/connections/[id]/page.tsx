@@ -21,7 +21,7 @@ import { setDisplayName } from "@/app/actions/profile";
 import { suggestedFirstName } from "@/lib/profileName";
 import {
   ANSWER_FIRST,
-  answerFirstBody,
+  ANSWER_ONE_BODY,
   BOTH_JOINED,
   bothJoinedBody,
   EMPTY_STATE,
@@ -49,6 +49,7 @@ import { Icon, TYPE_ICON, TYPE_TINT } from "@/components/ui/Icon";
 import { aiEnabled } from "@/lib/grok";
 import { blueprintOffer, freeBlueprintState } from "@/lib/freeBlueprint";
 import WhileYouWait from "@/components/WhileYouWait";
+import ScrollToInvite from "@/components/ScrollToInvite";
 import InstallNudge from "@/components/InstallNudge";
 import { vapidFromEnv } from "@/lib/webPush";
 
@@ -448,6 +449,22 @@ export default async function ConnectionPage({
     return null;
   })();
 
+  // Before their person joins, the inviter can answer one question. That is
+  // an ordinary daily question answered early: it stays open until the other
+  // person has joined and answered it too. My own answers only, under RLS.
+  const soloAnswerP = (async (): Promise<string | null> => {
+    if (joinedCount >= 2 || !user) return null;
+    const { data: mine } = await supabase
+      .from("prompt_responses")
+      .select("instance_id, prompt_instances!inner(connection_id, kind, status)")
+      .eq("user_id", user.id)
+      .eq("prompt_instances.connection_id", id)
+      .eq("prompt_instances.kind", "daily")
+      .eq("prompt_instances.status", "open")
+      .limit(1);
+    return mine?.[0]?.instance_id ?? null;
+  })();
+
   // The Blueprint card says when this connection's first one is free.
   const blueprintP =
     conn.status === "active" && user
@@ -457,8 +474,17 @@ export default async function ConnectionPage({
         ])
       : Promise.resolve(null);
 
-  const [themName, firstSet, today, dailyCatchUp, electivesResult, compat, blueprintReads] =
-    await Promise.all([themNameP, firstSetP, todayP, catchUpP, electivesP, compatP, blueprintP]);
+  const [themName, firstSet, today, dailyCatchUp, electivesResult, compat, blueprintReads, soloAnswerId] =
+    await Promise.all([
+      themNameP,
+      firstSetP,
+      todayP,
+      catchUpP,
+      electivesP,
+      compatP,
+      blueprintP,
+      soloAnswerP,
+    ]);
   const { instance, myResponse, othersAnsweredOnboarding } = firstSet;
   const { suggestion } = electivesResult;
   // Earlier days first, then quizzes and challenges, as before.
@@ -748,12 +774,14 @@ export default async function ConnectionPage({
               ) : null}
             </div>
           </div>
+          <ScrollToInvite />
           <InvitePanel
             connectionId={id}
             url={inviteUrl}
             inviterName={myName}
             note={inviteNote}
-            inviterAnswered={!!myResponse}
+            inviterAnswered={!!myResponse || !!soloAnswerId}
+            oneQuestion={!myResponse || !!soloAnswerId}
           />
           {user && conn.created_by === user.id && (
             <details className="mt-4 rounded-2xl border border-surface-line bg-surface/70 p-3.5 dark:bg-surface-raised/60" open={!!inviteNote}>
@@ -817,26 +845,42 @@ export default async function ConnectionPage({
         </section>
       )}
 
-      {/* Answer-first: the inviter can answer the first set before their
-          person joins. A solo answer can never reveal (maybe_reveal_instance
-          needs two joined members), so this only shortens their path. */}
+      {/* Answer-first: the inviter can answer before their person joins, one
+          question by default. A solo answer can never reveal
+          (maybe_reveal_instance needs two joined members), so this only
+          shortens the other person's path: they land on the same question. */}
       {joinedCount < 2 && conn.status !== "archived" && user && (
         <section className="card mt-6">
-          {myResponse ? (
+          {myResponse || soloAnswerId ? (
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200">
                 <Icon name="check" className="h-5 w-5" strokeWidth={2.2} />
               </span>
               <div>
-                <h2 className="text-lg">{ANSWER_FIRST.answeredHeadline}</h2>
-                <p className="mt-1 text-sm text-ink-soft">{ANSWER_FIRST.answeredBody}</p>
+                <h2 className="text-lg">
+                  {soloAnswerId ? ANSWER_FIRST.oneAnsweredHeadline : ANSWER_FIRST.answeredHeadline}
+                </h2>
+                <p className="mt-1 text-sm text-ink-soft">
+                  {soloAnswerId ? ANSWER_FIRST.oneAnsweredBody : ANSWER_FIRST.answeredBody}
+                </p>
                 <Link
-                  href={`/connections/${id}/onboarding`}
+                  href={
+                    soloAnswerId
+                      ? `/connections/${id}/prompts/${soloAnswerId}`
+                      : `/connections/${id}/onboarding`
+                  }
                   className="btn-secondary btn-sm mt-3 inline-flex"
                 >
                   <Icon name="lock" className="h-3.5 w-3.5" />
-                  {ANSWER_FIRST.reviewCta}
+                  {soloAnswerId ? ANSWER_FIRST.oneReviewCta : ANSWER_FIRST.reviewCta}
                 </Link>
+                {!myResponse && (
+                  <form action={begin} className="mt-3">
+                    <PendingButton className="link text-sm" pendingLabel="Opening…">
+                      {ANSWER_FIRST.wholeSetCta}
+                    </PendingButton>
+                  </form>
+                )}
               </div>
             </div>
           ) : (
@@ -846,12 +890,15 @@ export default async function ConnectionPage({
               </span>
               <div>
                 <h2 className="text-lg">{ANSWER_FIRST.headline}</h2>
-                <p className="mt-1 text-sm text-ink-soft">
-                  {answerFirstBody(questionCount)}
-                </p>
-                <form action={begin} className="mt-3">
-                  <PendingButton className="btn-secondary" pendingLabel="Opening…">
-                    {ANSWER_FIRST.primaryCta}
+                <p className="mt-1 text-sm text-ink-soft">{ANSWER_ONE_BODY}</p>
+                <form action={ensureDaily.bind(null, id)} className="mt-3">
+                  <PendingButton className="btn-primary" pendingLabel="Opening…">
+                    {ANSWER_FIRST.oneQuestionCta}
+                  </PendingButton>
+                </form>
+                <form action={begin} className="mt-2">
+                  <PendingButton className="link text-sm" pendingLabel="Opening…">
+                    {ANSWER_FIRST.wholeSetCta}
                   </PendingButton>
                 </form>
               </div>
@@ -865,7 +912,7 @@ export default async function ConnectionPage({
       {conn.status === "onboarding" && todaySection}
 
       {/* The inviter has answered and the link is out: give the wait something. */}
-      {joinedCount < 2 && inviteUrl && myResponse && conn.status !== "archived" && (
+      {joinedCount < 2 && inviteUrl && (myResponse || soloAnswerId) && conn.status !== "archived" && (
         <WhileYouWait type={conn.type} />
       )}
 

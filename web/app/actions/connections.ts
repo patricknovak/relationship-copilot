@@ -15,6 +15,7 @@ import {
 } from "@/lib/relationships";
 import type { ConnectionType } from "@/lib/database.types";
 import { ensureOnboardingInstance } from "@/lib/onboarding";
+import { firstStepPath } from "@/lib/firstStep";
 import { normalizeInviteNote } from "@/lib/inviteNote";
 import { readRequestAnalyticsConsent } from "@/lib/analyticsConsent.server";
 import {
@@ -108,6 +109,17 @@ export async function createConnection(formData: FormData) {
           : "/connections/new?error=cap",
       );
     }
+  }
+
+  // Someone who came straight here from "Invite your person" has no name yet,
+  // and the invite would open with a stranger's "You've been invited". The
+  // form asks for it then; if this save fails the connection page asks again.
+  const displayName = String(formData.get("display_name") || "").trim().slice(0, 80);
+  if (displayName) {
+    await supabase
+      .from("profiles")
+      .update({ display_name: displayName })
+      .eq("id", user.id);
   }
 
   // Creator membership is attached by a DB trigger; clients cannot insert
@@ -234,8 +246,16 @@ export async function acceptInvite(
   after(() => notifyPartnerJoined({ joinerUserId: user.id, connectionId: data }));
 
   revalidatePath("/connections");
-  // Fast path: invitee lands on the first-question set, not only the hub card.
-  redirect(`/connections/${data}/onboarding`);
+  // Straight to the shortest way to a first reveal: one question, already
+  // answered by the inviter when there is one. Failure must not break the
+  // join either; the connection page leads with today's question.
+  let landing = `/connections/${data}`;
+  try {
+    landing = await firstStepPath(supabase, data);
+  } catch (err) {
+    console.error("firstStepPath after join failed", data, err);
+  }
+  redirect(landing);
 }
 
 // Mint a fresh single-use invite link (invites expire after 14 days). Runs

@@ -162,6 +162,17 @@ export default async function InvitePage({
             <Link href="/connections" className="btn-primary btn-lg">
               {copy.connectionsLabel}
             </Link>
+          ) : invite.status === "used" ? (
+            // Usually the person who joined, tapping the link in their
+            // messages again because it is how they got here the first time.
+            <>
+              <Link href="/login?next=/connections" className="btn-primary btn-lg">
+                Sign in to your connection
+              </Link>
+              <Link href="/login?next=/connections/new" className="btn-ghost btn-sm">
+                {copy.startOwnLabel}
+              </Link>
+            </>
           ) : (
             <>
               <Link
@@ -259,6 +270,9 @@ export default async function InvitePage({
         </li>
         <li className="flex items-start gap-2.5">
           <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" />
+          {/* True unless the inviter answered the whole first set, which is
+              then where joining leads (lib/firstStep.ts). */}
+          {!invite.inviterAnswered && "It starts with one question. "}
           It&apos;s free, and you can leave anytime.
         </li>
       </ul>

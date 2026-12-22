@@ -60,20 +60,46 @@ export const WAITING_ON_THEM = {
 // never reveal; they see nothing until they share too).
 export const ANSWER_FIRST = {
   headline: "Answer yours while you wait.",
-  primaryCta: "Answer yours now",
   answeredHeadline: "Your answers are in.",
   answeredBody:
     "They stay private. When your person joins and shares theirs, you'll reveal together.",
   answeredCta: "Invite your person",
   reviewCta: "Review your answers (still private)",
+  // One question first; the whole set is there for whoever wants it.
+  oneQuestionCta: "Answer one question",
+  wholeSetCta: "Or answer the longer first set",
+  oneAnsweredHeadline: "Your answer is in.",
+  oneAnsweredBody:
+    "It stays private. When your person joins, this is the first question they get, and the moment they answer it you'll both see both.",
+  oneReviewCta: "Review your answer (still private)",
 } as const;
 
-export function answerFirstBody(questionCount: number): string {
-  const what =
-    Number.isFinite(questionCount) && questionCount > 0
-      ? `your first ${questionCount} questions`
-      : "your first questions";
-  return `You can answer ${what} now, in private. Your person sees nothing until they've joined and shared theirs, and their reveal is one step away when they arrive.`;
+export const ANSWER_ONE_BODY =
+  "Start with one question, in private. Your person gets the same one when they join, and as soon as they answer it you'll both see both.";
+
+/**
+ * What happens after you've answered and who will tell you. Null when no
+ * email would go out (email is off here, or they switched it off), so the
+ * page never promises one.
+ */
+export function whatHappensNext(input: {
+  partnerJoined: boolean;
+  emailJoined: boolean;
+  emailRevealed: boolean;
+}): string | null {
+  if (input.partnerJoined) {
+    return input.emailRevealed
+      ? "No need to keep checking. We'll email you when you've both answered."
+      : null;
+  }
+  if (input.emailJoined && input.emailRevealed) {
+    return "No need to keep checking. We'll email you when they join, and again when you've both answered.";
+  }
+  if (input.emailJoined) return "No need to keep checking. We'll email you when they join.";
+  if (input.emailRevealed) {
+    return "No need to keep checking. We'll email you when you've both answered.";
+  }
+  return null;
 }
 
 // Shown to the invitee on the invite page when the inviter already answered.

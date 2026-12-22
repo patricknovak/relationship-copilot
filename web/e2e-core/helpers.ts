@@ -103,7 +103,7 @@ export async function connectedPair(
   const alex = await makeUser("alex", "Alex");
   const s = await signedInPage(browser, sam.email, "/connections/new");
   const connectionId = await startConnection(s, opts.type ?? /friend/i);
-  await s.getByRole("button", { name: "Answer yours now" }).click();
+  await s.getByRole("button", { name: "Or answer the longer first set" }).click();
   await s.waitForURL(new RegExp(`/connections/${connectionId}/onboarding`));
   await s.goto(`/connections/${connectionId}/onboarding`);
   await answerAll(s, opts.firstSetAnswer);
@@ -112,6 +112,30 @@ export async function connectedPair(
   const a = await signedInPage(browser, alex.email, `/invite/${await inviteCodeFor(connectionId)}`);
   await a.waitForURL(new RegExp(`/connections/${connectionId}`));
   return { sam, alex, s, a, connectionId };
+}
+
+// A zone where it is mid-day right now, so the hourly job's 9am-8pm window is
+// open whenever CI happens to run.
+export function daytimeZone(): string {
+  const zones = [
+    "UTC",
+    "Asia/Tokyo",
+    "Asia/Kolkata",
+    "Europe/Berlin",
+    "America/Sao_Paulo",
+    "America/New_York",
+    "America/Los_Angeles",
+    "Pacific/Auckland",
+  ];
+  const hourIn = (timeZone: string) =>
+    Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(
+        new Date(),
+      ),
+    );
+  const zone = zones.find((z) => hourIn(z) >= 10 && hourIn(z) <= 18);
+  if (!zone) throw new Error("no zone where it is daytime");
+  return zone;
 }
 
 /** Wait until this person's answers have been saved (the submit is async). */

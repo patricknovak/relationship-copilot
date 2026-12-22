@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ACQUISITION,
   ANSWER_FIRST,
-  answerFirstBody,
+  ANSWER_ONE_BODY,
   inviterAnsweredLine,
   BOTH_JOINED,
   bothJoinedBody,
@@ -16,6 +16,7 @@ import {
   SOFT_PREMIUM,
   WAITING_ON_THEM,
   WAITING_ON_YOU,
+  whatHappensNext,
 } from "./firstRevealCopy";
 
 describe("firstRevealCopy", () => {
@@ -104,15 +105,33 @@ describe("firstRevealCopy", () => {
     expect(ACQUISITION.headline).toBe("Closer, on purpose.");
   });
 
-  it("answer-first copy states the gate honestly and counts real questions", () => {
-    expect(answerFirstBody(20)).toContain("your first 20 questions");
-    expect(answerFirstBody(0)).toContain("your first questions");
-    expect(answerFirstBody(Number.NaN)).not.toMatch(/\d/);
-    for (const text of [answerFirstBody(12), ANSWER_FIRST.answeredBody]) {
+  it("answer-first copy states the gate honestly", () => {
+    for (const text of [
+      ANSWER_ONE_BODY,
+      ANSWER_FIRST.answeredBody,
+      ANSWER_FIRST.oneAnsweredBody,
+    ]) {
       expect(text.toLowerCase()).toContain("your person");
-      expect(text.toLowerCase()).toMatch(/private|sees nothing/);
+      expect(text.toLowerCase()).toContain("private");
+      expect(text).not.toMatch(/\d/);
     }
+    expect(ANSWER_ONE_BODY).toContain("one question");
     expect(ANSWER_FIRST.answeredCta.toLowerCase()).toContain("your person");
+  });
+
+  it("promises an email after answering only when one would go out", () => {
+    const on = { emailJoined: true, emailRevealed: true };
+    expect(whatHappensNext({ partnerJoined: true, ...on })).toMatch(/email you when you've both answered/);
+    expect(whatHappensNext({ partnerJoined: false, ...on })).toMatch(/when they join, and again/);
+    expect(
+      whatHappensNext({ partnerJoined: true, emailJoined: true, emailRevealed: false }),
+    ).toBeNull();
+    expect(
+      whatHappensNext({ partnerJoined: false, emailJoined: true, emailRevealed: false }),
+    ).not.toMatch(/both answered/);
+    expect(
+      whatHappensNext({ partnerJoined: false, emailJoined: false, emailRevealed: false }),
+    ).toBeNull();
   });
 
   it("names the inviter on the invite page when known", () => {
