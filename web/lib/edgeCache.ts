@@ -32,7 +32,14 @@ export function edgeCacheKey(method: string, rawUrl: string): string | null {
   return null;
 }
 
-/** Whether an app response may be stored under an edge cache key. */
-export function isCacheableResponse(status: number, contentType: string | null): boolean {
-  return status === 200 && !!contentType && contentType.startsWith("image/");
+/**
+ * Whether an app response may be stored under an edge cache key. One that
+ * sets a cookie belongs to a single visitor, so it is passed through as is.
+ */
+export function isCacheableResponse(status: number, headers: Headers): boolean {
+  return (
+    status === 200 &&
+    !headers.has("set-cookie") &&
+    (headers.get("content-type") ?? "").startsWith("image/")
+  );
 }
