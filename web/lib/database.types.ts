@@ -390,13 +390,13 @@ export interface Database {
         Row: {
           instance_id: string;
           user_id: string;
-          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder";
+          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder" | "first_question" | "first_question_reminder";
           sent_at: string;
         };
         Insert: {
           instance_id: string;
           user_id: string;
-          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder";
+          kind: "your_turn" | "revealed" | "daily_ready" | "partner_joined" | "discussion_reply" | "turn_reminder" | "first_question" | "first_question_reminder";
         };
         Update: never;
         Relationships: [];
@@ -563,6 +563,25 @@ export interface Database {
           p_min_minutes?: number;
           p_turn_max_hours?: number;
           p_reveal_max_hours?: number;
+          p_limit?: number;
+        };
+        Returns: {
+          kind: string;
+          instance_id: string;
+          connection_id: string;
+          recipient_id: string;
+          other_name: string | null;
+          timezone: string | null;
+        }[];
+      };
+      // Migration 0050: service role only; ids, timezone and a first name.
+      first_question_candidates: {
+        Args: {
+          p_first_min_hours?: number;
+          p_first_max_hours?: number;
+          p_reminder_gap_hours?: number;
+          p_reminder_max_hours?: number;
+          p_quiet_hours?: number;
           p_limit?: number;
         };
         Returns: {

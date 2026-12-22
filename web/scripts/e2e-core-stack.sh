@@ -14,11 +14,18 @@ cd "$DIR"
 $CLI init --force >/dev/null
 rm -rf supabase/migrations
 cp -r "$ROOT/supabase/migrations" supabase/migrations
+# The CLI's default ports (54320-54329) sit inside Linux's range for outgoing
+# connections (32768-60999), so any open connection on the runner can be
+# holding one, and then no number of retries frees it ("failed to bind host
+# port 0.0.0.0:54322: address already in use", PRs #165 and #218). Move the
+# stack below that range; the URL written to $OUT follows.
+sed -i -E 's/^((shadow_)?port = )543(2[0-9])$/\1243\3/' supabase/config.toml
+if grep -qE '^[a-z_]*port = 543' supabase/config.toml; then
+  echo "a default Supabase port was not moved" >&2; exit 1
+fi
 EXCLUDE=studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,storage-api,mailpit
-# `supabase start` boots a temporary db container on 54322 and then the real
-# one on the same port; on GitHub runners the port is occasionally not yet
-# released ("failed to bind host port 0.0.0.0:54322: address already in use",
-# PR #165, 2026-11-08). Clean up and retry instead of failing the job.
+# A slow image pull or a container that is still going away can fail one
+# start; clean up and try again.
 for attempt in 1 2 3; do
   if $CLI start -x "$EXCLUDE"; then break; fi
   if [ "$attempt" = 3 ]; then echo "supabase start failed 3 times" >&2; exit 1; fi

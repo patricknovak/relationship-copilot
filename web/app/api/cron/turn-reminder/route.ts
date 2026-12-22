@@ -10,8 +10,8 @@ import { cronBatchSummary } from "@/lib/cronBatch";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// The hourly "it's on you" job. Two passes, both inside the connection's
-// local 9am–8pm window, both through notifyUser (preference check and the
+// The hourly "it's on you" job. Three passes, all inside the connection's
+// local 9am–8pm window, all through notifyUser (preference check and the
 // once-only claim in notification_log), and never more than one email per
 // person per run however many sets are waiting on them:
 //
@@ -31,6 +31,13 @@ export const dynamic = "force-dynamic";
 //    the last 22 hours, so a backlog arrives as one email a day rather than
 //    one an hour.
 //
+// 3. Getting started (migration 0050, first_question_candidates). A new pair
+//    in which nobody has answered anything gets one "your first question is
+//    ready" the next day and one reminder three days later, then nothing.
+//    The first is skipped for anyone "they joined" already told. If the
+//    migration isn't applied the pass reports "unavailable" and sends
+//    nothing.
+//
 // Selection runs server-side: ids, a timezone and a first name only, never
 // answer content. Batches are capped (Worker subrequest budget); the
 // once-only log means the next hourly run takes whoever is left.
@@ -47,7 +54,8 @@ const SWEEP_TURN_MAX_HOURS = 14 * 24;
 const SWEEP_REVEAL_MAX_HOURS = 24;
 const SWEEP_MAX = 50;
 const RECENT_NUDGE_HOURS = 22;
-// PostgREST: function not found (migration 0048 not applied yet).
+const FIRST_MAX = 50;
+// PostgREST: function not found (migration 0048 or 0050 not applied yet).
 const FUNCTION_NOT_FOUND = "PGRST202";
 
 type Counts = { candidates: number; outside_window: number; held: number; sent: number; skipped: number; failed: number };
@@ -141,7 +149,7 @@ async function run(req: Request) {
       .from("notification_log")
       .select("user_id")
       .in("user_id", recipients)
-      .in("kind", ["your_turn", "turn_reminder"])
+      .in("kind", ["your_turn", "turn_reminder", "first_question", "first_question_reminder"])
       .gte("sent_at", since);
     if (recentError) {
       // Without this check a backlog could go out hourly; skip the pass
@@ -169,7 +177,38 @@ async function run(req: Request) {
     tally(counts, outcome);
   }
 
-  return NextResponse.json({ at: now.toISOString(), ...counts, more, sweep, config });
+  // --- 3. A new pair nobody has started ------------------------------------
+  // Windows, the once-each rule and the 22-hour quiet period are in SQL.
+  const first: Counts & { status: "ok" | "unavailable" | "failed" } = { status: "ok", ...emptyCounts() };
+  const { data: quiet, error: quietError } = await admin.rpc("first_question_candidates", {
+    p_limit: FIRST_MAX,
+  });
+  if (quietError) {
+    first.status = quietError.code === FUNCTION_NOT_FOUND ? "unavailable" : "failed";
+    if (first.status === "failed") {
+      console.error("[turn-reminder] first-question candidates failed", quietError.code ?? "");
+    }
+  } else {
+    const rows = quiet ?? [];
+    first.candidates = rows.length;
+    const batch = onePerRecipientInWindow(rows, now, SEND_HOUR_FROM, SEND_HOUR_TO, taken);
+    first.outside_window = batch.outsideWindow;
+    first.held = batch.held;
+    for (const pick of batch.send) {
+      const outcome = await notifyUser({
+        admin,
+        userId: pick.recipient_id,
+        instanceId: pick.instance_id,
+        connectionId: pick.connection_id,
+        kind: pick.kind === "first_question_reminder" ? "first_question_reminder" : "first_question",
+        themName: pick.other_name ?? null,
+        recordConfigSkip: false,
+      });
+      tally(first, outcome);
+    }
+  }
+
+  return NextResponse.json({ at: now.toISOString(), ...counts, more, sweep, first, config });
 }
 
 export async function GET(req: Request) {

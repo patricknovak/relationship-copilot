@@ -79,6 +79,7 @@ Worker secrets are set with `npx wrangler secret put NAME --name relationship-co
 | "Today's limit for regenerating" | `relationship_insights` for the connection, last 24h | Working as intended: 5 Blueprints per connection per day (`BLUEPRINT_DAILY_MAX`, `web/app/actions/blueprint.ts`). |
 | No notification email | `/api/health` → `notifications.email`; `docs/metrics.sql` §5; Resend dashboard | `email:false`: set `RESEND_API_KEY` and `NOTIFY_SECRET` (`npx wrangler secret put NAME --name relationship-copilot`). `email:true` but nothing in `notification_log`: Workers Logs for `[email] provider rejected send <status> <code>` (unverified domain, bad key). A send that fails is retried once on the spot, and a missed "your turn" or reveal is retried by the hourly `turn-reminder` job (the `sweep` block in its `cron_tick` log line; needs migration 0048). |
 | Email was off for a while; who gets what when it comes back? | `turn-reminder` `cron_tick` → `sweep` | Each person still being waited on gets one "your turn" email for their latest unanswered set (not one per set), at the next `:40` inside 9am–8pm their time, for answers up to 14 days old. Reveals older than a day, joins and discussion replies are not re-sent. |
+| A new pair joined and nobody has answered | `turn-reminder` `cron_tick` → `first` | Working as intended (migration 0050): the next day each person gets one "your first question is ready" email (the inviter's "they joined" email counts as theirs), then one reminder at least three days later, then nothing. Any answer from either person ends it. Pairs that have been complete for more than two weeks are left alone. `"status":"unavailable"`: 0050 is not applied, so nothing is sent. |
 | No daily question | Workers Logs for `/api/cron/daily-reminder` | Today's question is also created when either person opens the connection. |
 | Safety | `safety_events` (metadata only) | Review new rows weekly. Never contact a user about one, and never tell the other person. |
 
@@ -91,7 +92,7 @@ Most of the old two-account walkthrough now runs on every PR and every push to `
 | Create a connection, invite, join, answer in private, mutual reveal; an outsider is shut out | `core-loop.spec.ts` |
 | Today's question from the day both join; the invitee names themselves in place; nothing AI is sold while AI is off | `launch-readiness.spec.ts` |
 | An earlier day comes back as "waiting on your answer" | `catch-up.spec.ts` |
-| Emails for joined, your turn, reveal and discussion reply: right person, right link, unsubscribe headers, never any answer text; the unsubscribe link; the hourly job re-sends a missed "your turn" once | `notifications.spec.ts` |
+| Emails for joined, your turn, reveal and discussion reply: right person, right link, unsubscribe headers, never any answer text; the unsubscribe link; the hourly job re-sends a missed "your turn" once, and nudges a new pair nobody has started | `notifications.spec.ts` |
 | Upgrade opens Checkout for the right person, the signed webhook unlocks Premium (a forged or repeated one does not), Manage billing opens the portal, cancellation returns to Free | `billing.spec.ts` |
 | Data export; account deletion ("redact, partner keeps theirs", connection archived, Stripe subscription cancelled first) | `account.spec.ts` |
 
