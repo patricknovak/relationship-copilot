@@ -57,6 +57,13 @@ describe("buildInviteMessage", () => {
     expect(answered.endsWith(URL_)).toBe(true);
   });
 
+  it("says it starts with one question only when joining leads to one", () => {
+    expect(buildInviteMessage("Sam", URL_)).not.toContain("one question");
+    const msg = buildInviteMessage("Sam", URL_, { oneQuestion: true });
+    expect(msg).toContain("It's free and starts with one question.");
+    expect(msg.endsWith(URL_)).toBe(true);
+  });
+
   it("falls back to a first-person opener without a name", () => {
     for (const name of [null, undefined, "  "]) {
       const msg = buildInviteMessage(name, URL_);

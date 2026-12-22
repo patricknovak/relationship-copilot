@@ -3,6 +3,7 @@ import {
   admin,
   answerAll,
   connectedPair,
+  daytimeZone,
   CRON_SECRET,
   emailsTo,
   expectAnswerCount,
@@ -16,30 +17,6 @@ import {
 // never to the real provider. What is checked is what the app would have
 // sent: who to, the subject, the link, the unsubscribe headers, and that no
 // answer text is in it.
-
-// A zone where it is mid-day right now, so the hourly job's 9am-8pm window is
-// open whenever CI happens to run.
-function daytimeZone(): string {
-  const zones = [
-    "UTC",
-    "Asia/Tokyo",
-    "Asia/Kolkata",
-    "Europe/Berlin",
-    "America/Sao_Paulo",
-    "America/New_York",
-    "America/Los_Angeles",
-    "Pacific/Auckland",
-  ];
-  const hourIn = (timeZone: string) =>
-    Number(
-      new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(
-        new Date(),
-      ),
-    );
-  const zone = zones.find((z) => hourIn(z) >= 10 && hourIn(z) <= 18);
-  if (!zone) throw new Error("no zone where it is daytime");
-  return zone;
-}
 
 test("each step of the loop emails the other person, and never their words", async ({
   browser,

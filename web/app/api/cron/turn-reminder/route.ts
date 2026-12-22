@@ -6,6 +6,7 @@ import { emailConfigProblem, notificationConfigReport } from "@/lib/notifyConfig
 import { reportRequestError } from "@/lib/errorReporting";
 import { onePerRecipientInWindow } from "@/lib/reminderBatch";
 import { cronBatchSummary } from "@/lib/cronBatch";
+import { earlyAnswerCandidates } from "@/lib/earlyAnswerReminder";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,8 @@ export const dynamic = "force-dynamic";
 //    (turn_reminder_candidates, migration 0036). Once per set per person,
 //    and held back a day for anyone who had a "your turn" or a reminder in
 //    the last 22 hours, so a backlog arrives as one email a day rather than
-//    one an hour.
+//    one an hour. Also covers someone who joined 36+ hours ago to a single
+//    question the inviter had already answered (lib/earlyAnswerReminder.ts).
 //
 // 3. Getting started (migration 0050, first_question_candidates). A new pair
 //    in which nobody has answered anything gets one "your first question is
@@ -138,7 +140,8 @@ async function run(req: Request) {
     console.error("[turn-reminder] candidates failed", error.message);
     return NextResponse.json({ error: "candidates failed", sweep, config }, { status: 500 });
   }
-  const { batch: capped, more } = cronBatchSummary(picks ?? [], MAX_RECIPIENTS);
+  const early = await earlyAnswerCandidates(admin, now, MIN_HOURS, MAX_HOURS, MAX_RECIPIENTS);
+  const { batch: capped, more } = cronBatchSummary([...(picks ?? []), ...early], MAX_RECIPIENTS);
   counts.candidates = capped.length;
 
   // Anyone nudged in the last 22 hours waits for tomorrow's run.

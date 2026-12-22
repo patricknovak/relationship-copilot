@@ -19,7 +19,7 @@ test("today's question opens the day both join; the invitee names themselves in 
 
   // Sam answers the first set before Alex joins (answer-first, from the hub):
   // the wait then gets something to do.
-  await s.getByRole("button", { name: "Answer yours now" }).click();
+  await s.getByRole("button", { name: "Or answer the longer first set" }).click();
   await s.waitForURL(new RegExp(`/connections/${connectionId}/onboarding`));
   await s.goto(`/connections/${connectionId}/onboarding`);
   await answerAll(s, "Sam first set");

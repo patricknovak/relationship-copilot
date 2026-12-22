@@ -7,7 +7,13 @@ import { Icon } from "@/components/ui/Icon";
 // People who join from an invite land straight on the questions, before they
 // have told us their name, so their person would see "Them" in the reveal.
 // One field fixes it, saved in place so nothing typed below is lost.
-export default function NameNudge({ suggested }: { suggested: string }) {
+export default function NameNudge({
+  suggested,
+  label = "First, what should we call you?",
+}: {
+  suggested: string;
+  label?: string;
+}) {
   const [name, setName] = useState(suggested);
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +45,7 @@ export default function NameNudge({ suggested }: { suggested: string }) {
       }}
     >
       <label htmlFor="name-nudge" className="block font-display text-lg text-ink">
-        First, what should we call you?
+        {label}
       </label>
       <p className="mt-0.5 text-sm text-ink-soft">
         Your person sees this name next to your answers.

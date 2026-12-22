@@ -18,14 +18,17 @@ export default function InvitePanel({
   inviterName,
   note = null,
   inviterAnswered = false,
+  oneQuestion = false,
 }: {
   connectionId: string;
   url: string;
   inviterName: string | null;
   /** The inviter's optional personal note (migration 0035). */
   note?: string | null;
-  /** The inviter already answered the first questions (answer-first). */
+  /** The inviter already answered what their person will be asked first. */
   inviterAnswered?: boolean;
+  /** Their person starts on a single question (see lib/firstStep.ts). */
+  oneQuestion?: boolean;
 }) {
   const [email, setEmail] = useState("");
   const [sending, startSending] = useTransition();
@@ -34,7 +37,7 @@ export default function InvitePanel({
     text: string;
   } | null>(null);
 
-  const message = buildInviteMessage(inviterName, url, { inviterAnswered, note });
+  const message = buildInviteMessage(inviterName, url, { inviterAnswered, oneQuestion, note });
   const subject = inviterName
     ? `${inviterName} invited you to Relationship Copilot`
     : "Join me on Relationship Copilot";
