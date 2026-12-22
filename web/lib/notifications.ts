@@ -11,10 +11,13 @@ export type NotificationKind =
   | "daily_ready"
   | "partner_joined"
   | "discussion_reply"
-  | "turn_reminder";
+  | "turn_reminder"
+  | "first_question"
+  | "first_question_reminder";
 
 // Which preference switch governs each kind. partner_joined rides on
-// your_turn: both mean "they moved, it's your move".
+// your_turn: both mean "they moved, it's your move". So do the two
+// getting-started emails: the first question is waiting on you.
 export const PREF_FOR_KIND: Record<NotificationKind, keyof NotificationPrefs> = {
   your_turn: "your_turn",
   revealed: "revealed",
@@ -22,6 +25,8 @@ export const PREF_FOR_KIND: Record<NotificationKind, keyof NotificationPrefs> = 
   partner_joined: "your_turn",
   discussion_reply: "discussion_reply",
   turn_reminder: "your_turn",
+  first_question: "your_turn",
+  first_question_reminder: "your_turn",
 };
 
 export interface NotificationPrefs {
@@ -48,7 +53,7 @@ export const PREF_LABELS: Record<
 > = {
   your_turn: {
     label: "They joined or answered — your turn",
-    detail: "When the person you invited joins, and when they've answered a question you haven't yet.",
+    detail: "When the person you invited joins, when your first question is waiting, and when they've answered a question you haven't yet.",
   },
   revealed: {
     label: "You both answered",
@@ -149,6 +154,8 @@ const SEALED_KINDS: ReadonlySet<NotificationKind> = new Set([
   "turn_reminder",
   "partner_joined",
   "daily_ready",
+  "first_question",
+  "first_question_reminder",
 ]);
 
 // Inbox preview text: the first sentence of the lead, so the list view shows
@@ -201,6 +208,18 @@ export function buildNotificationEmail(
       subject = `${who} is still waiting on your answers`;
       lead = `${who} answered a while ago. Their answers stay private until you share yours, so whenever you're ready, finish yours to see both side by side. This is the only reminder we'll send for it.`;
       cta = "Finish your answers";
+      break;
+    // Neither of these may say or hint that the other person hasn't
+    // answered: that is their private state.
+    case "first_question":
+      subject = "Your first question is ready";
+      lead = `You and ${whoMid} are connected on Relationship Copilot, and there's one question waiting today. Answer it in private; it reveals when you've both shared.`;
+      cta = "See today's question";
+      break;
+    case "first_question_reminder":
+      subject = `A question for you and ${whoMid}`;
+      lead = `There's one question waiting for you today. Answer in private whenever you have a minute; it reveals when you've both shared. This is the only reminder we'll send about getting started.`;
+      cta = "See today's question";
       break;
     case "daily_ready":
       subject = "Today's question is ready";
@@ -342,6 +361,11 @@ export function buildPushCopy(
     case "turn_reminder":
       // Same tag as your_turn, so the reminder replaces the first nudge.
       return { title: `${who} is still waiting`, body: "Answer when you have a minute. It reveals when you both have.", tag: `turn-${instanceId}` };
+    case "first_question":
+      return { title: "Your first question is ready", body: "Answer in private. It reveals when you both have.", tag: `first-${instanceId}` };
+    case "first_question_reminder":
+      // Same tag as first_question, so the reminder replaces it.
+      return { title: "A question is waiting", body: "Answer when you have a minute. It reveals when you both have.", tag: `first-${instanceId}` };
     case "daily_ready":
       return { title: "Today's question is ready", body: "Answer in private. It reveals when you both have.", tag: `daily-${instanceId}` };
     default: {

@@ -94,8 +94,23 @@ describe("buildNotificationEmail", () => {
     expect(PREF_FOR_KIND.partner_joined).toBe("your_turn");
   });
 
+  it("starts a new pair without saying who hasn't answered", () => {
+    for (const kind of ["first_question", "first_question_reminder"] as const) {
+      const e = buildNotificationEmail({ ...base, kind, themName: "Sam Rivera", questionText: "ignored" });
+      expect(PREF_FOR_KIND[kind]).toBe("your_turn");
+      expect(e.subject.length).toBeLessThanOrEqual(50);
+      expect(`${e.subject} ${e.text}`).toContain("Sam");
+      expect(e.text).not.toContain("Rivera");
+      expect(e.text).not.toContain("ignored");
+      // The other person's silence is private, like their answers.
+      expect(`${e.subject} ${e.text}`).not.toMatch(/hasn't|haven't|neither|no one|nobody has|still waiting/i);
+    }
+    const last = buildNotificationEmail({ ...base, kind: "first_question_reminder", themName: "Sam" });
+    expect(last.text).toContain("the only reminder");
+  });
+
   it("always links the action and the unsubscribe", () => {
-    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply"] as const) {
+    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply", "first_question", "first_question_reminder"] as const) {
       const e = buildNotificationEmail({ ...base, kind, themName: null });
       expect(e.text).toContain(base.instanceUrl);
       expect(e.text).toContain(base.unsubscribeUrl);
@@ -110,7 +125,7 @@ describe("buildNotificationEmail", () => {
 
   it("promises no peeking only while an answer is still sealed", () => {
     const line = "No peeking either way";
-    for (const kind of ["your_turn", "turn_reminder", "partner_joined", "daily_ready"] as const) {
+    for (const kind of ["your_turn", "turn_reminder", "partner_joined", "daily_ready", "first_question", "first_question_reminder"] as const) {
       const e = buildNotificationEmail({ ...base, kind, themName: "Sam" });
       expect(e.text).toContain(line);
       expect(e.html).toContain(line);
@@ -131,7 +146,7 @@ describe("buildNotificationEmail", () => {
   });
 
   it("never puts raw markup from a name into the HTML", () => {
-    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply", "turn_reminder"] as const) {
+    for (const kind of ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply", "turn_reminder", "first_question", "first_question_reminder"] as const) {
       const e = buildNotificationEmail({ ...base, kind, themName: '"><script>x</script>' });
       expect(e.html).not.toContain("<script>");
     }
@@ -161,7 +176,7 @@ describe("buildPushCopy", () => {
   const kinds = ["your_turn", "revealed", "daily_ready", "partner_joined", "discussion_reply"] as const;
 
   it("uses a first name only and stays generic for lock screens", () => {
-    for (const kind of [...kinds, "turn_reminder"] as const) {
+    for (const kind of [...kinds, "turn_reminder", "first_question", "first_question_reminder"] as const) {
       const copy = buildPushCopy(kind, "Sam Rivera", "inst-1");
       expect(copy.title.length).toBeLessThanOrEqual(80);
       expect(copy.body.length).toBeLessThanOrEqual(200);
@@ -175,6 +190,12 @@ describe("buildPushCopy", () => {
   it("gives each event its own collapse tag", () => {
     const tags = new Set(kinds.map((k) => buildPushCopy(k, "Sam", "i").tag));
     expect(tags.size).toBe(kinds.length);
+  });
+
+  it("lets the getting-started reminder replace the first one", () => {
+    expect(buildPushCopy("first_question_reminder", "Sam", "i").tag).toBe(
+      buildPushCopy("first_question", "Sam", "i").tag,
+    );
   });
 
   it("lets the turn reminder replace the first your-turn nudge", () => {

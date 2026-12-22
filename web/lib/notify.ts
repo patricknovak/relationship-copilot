@@ -223,8 +223,12 @@ export async function notifyUser(input: {
         .eq("kind", input.kind);
 
     const site = siteUrl();
+    // About the pair rather than one set: open the connection, which leads
+    // with today's single question.
     const path =
-      input.kind === "partner_joined"
+      input.kind === "partner_joined" ||
+      input.kind === "first_question" ||
+      input.kind === "first_question_reminder"
         ? `/connections/${input.connectionId}`
         : `/connections/${input.connectionId}/prompts/${input.instanceId}`;
 
