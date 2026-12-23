@@ -5,6 +5,15 @@ import type { PromptQuestion } from "@/lib/database.types";
 
 export type AnswerMap = Record<string, string>;
 
+/** Whether the form holds anything the saved answer does not. */
+export function hasUnsavedWords(
+  questions: PromptQuestion[],
+  saved: AnswerMap,
+  current: AnswerMap,
+): boolean {
+  return questions.some((q) => (current[q.id] ?? "").trim() !== (saved[q.id] ?? "").trim());
+}
+
 export function mergeEarlyAnswers(input: {
   questions: PromptQuestion[];
   /** What the page arrived with (the saved answer, or nothing). */

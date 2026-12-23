@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeEarlyAnswers } from "./earlyAnswers";
+import { hasUnsavedWords, mergeEarlyAnswers } from "./earlyAnswers";
 import type { PromptQuestion } from "./database.types";
 
 const QUESTIONS = [
@@ -69,5 +69,21 @@ describe("mergeEarlyAnswers", () => {
     expect(merge("t", was, `${was} On Sunday night.`, `${was} On a Sunday night.`)).toBe(
       `${was} On a Sunday night.`,
     );
+  });
+});
+
+describe("hasUnsavedWords", () => {
+  it("is false for the saved answer just being looked at", () => {
+    expect(hasUnsavedWords(QUESTIONS, { t: "A walk" }, { t: "A walk" })).toBe(false);
+    expect(hasUnsavedWords(QUESTIONS, { t: "A walk" }, { t: "A walk \n" })).toBe(false);
+    expect(hasUnsavedWords(QUESTIONS, {}, {})).toBe(false);
+    expect(hasUnsavedWords(QUESTIONS, {}, { t: "" })).toBe(false);
+  });
+
+  it("is true for a first answer, an edit, or a cleared box", () => {
+    expect(hasUnsavedWords(QUESTIONS, {}, { t: "A" })).toBe(true);
+    expect(hasUnsavedWords(QUESTIONS, { t: "A walk" }, { t: "A long walk" })).toBe(true);
+    expect(hasUnsavedWords(QUESTIONS, { s: "3", t: "A walk" }, { s: "4", t: "A walk" })).toBe(true);
+    expect(hasUnsavedWords(QUESTIONS, { t: "A walk" }, { t: "" })).toBe(true);
   });
 });

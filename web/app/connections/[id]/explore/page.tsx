@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { startElective } from "@/app/actions/prompts";
 import PendingButton from "@/components/PendingButton";
@@ -8,6 +8,7 @@ import NoticeBanner from "@/components/NoticeBanner";
 import { Icon } from "@/components/ui/Icon";
 import EmptyState from "@/components/ui/EmptyState";
 import { electiveCta, electivePill, electiveState, type ElectiveState } from "@/lib/electives";
+import { isClosedConnection } from "@/lib/connectionStatus";
 import { situationalLast } from "@/lib/suggestion";
 import { fetchOthersHaveAnswered } from "@/lib/othersHaveAnswered";
 
@@ -31,10 +32,13 @@ export default async function ExplorePage({
 
   const { data: conn } = await supabase
     .from("connections")
-    .select("id, type")
+    .select("id, type, status")
     .eq("id", id)
     .maybeSingle();
   if (!conn) notFound();
+  // Nothing can be started or finished here any more, so an old link must not
+  // say "Your turn" or offer a button. What was revealed is in the history.
+  if (isClosedConnection(conn.status)) redirect(`/connections/${id}`);
 
   const { data: templates } = await supabase
     .from("prompt_templates")
