@@ -2,9 +2,13 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { logAudit } from "@/lib/audit";
-import { exportPrompts } from "@/lib/exportPrompts";
+import { exportPrompts, type ExportInstance } from "@/lib/exportPrompts";
+import { exportInsights, exportSafetyEvents } from "@/lib/exportInsights";
 
 export const dynamic = "force-dynamic";
+
+// PostgREST / Postgres: relation not found (a migration not applied yet).
+const MISSING_TABLE = new Set(["PGRST205", "42P01"]);
 
 // Data portability: download everything the account contains as JSON. All
 // reads go through the user's own session client, so RLS bounds the export to
@@ -34,26 +38,26 @@ export async function GET() {
     );
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("*")
     .eq("id", user.id)
     .maybeSingle();
 
-  const { data: memberships } = await supabase
+  const { data: memberships, error: membershipsError } = await supabase
     .from("connection_members")
     .select("*")
     .eq("user_id", user.id);
   const connIds = (memberships ?? []).map((m) => m.connection_id);
 
-  const { data: connections } = connIds.length
+  const { data: connections, error: connectionsError } = connIds.length
     ? await supabase
         .from("connections")
         .select("id, type, sub_type, status, life_stage, start_date, created_at")
         .in("id", connIds)
-    : { data: [] };
+    : { data: [], error: null };
 
-  const { data: responses } = await supabase
+  const { data: responses, error: responsesError } = await supabase
     .from("prompt_responses")
     .select("*")
     .eq("user_id", user.id);
@@ -64,63 +68,69 @@ export async function GET() {
   const answeredIds = Array.from(
     new Set((responses ?? []).map((r) => r.instance_id)),
   );
-  const { data: answeredInstances } = answeredIds.length
-    ? await supabase
-        .from("prompt_instances")
-        .select("id, connection_id, kind, status, scheduled_for, questions")
-        .in("id", answeredIds)
-    : { data: [] };
+  // In batches: the ids travel in the request address, which has a length limit
+  // someone with a year of daily answers would reach.
+  const answeredInstances: ExportInstance[] = [];
+  let answeredInstancesError: { code?: string } | null = null;
+  for (let i = 0; i < answeredIds.length && !answeredInstancesError; i += 100) {
+    const { data, error } = await supabase
+      .from("prompt_instances")
+      .select("id, connection_id, kind, status, scheduled_for, questions")
+      .in("id", answeredIds.slice(i, i + 100));
+    answeredInstances.push(...(data ?? []));
+    answeredInstancesError = error;
+  }
   const prompts = exportPrompts(answeredInstances, answeredIds);
 
-  const { data: discussions } = await supabase
+  const { data: discussions, error: discussionsError } = await supabase
     .from("prompt_discussions")
     .select("*")
     .eq("user_id", user.id);
 
-  const { data: insights } = connIds.length
+  const { data: insights, error: insightsError } = connIds.length
     ? await supabase
         .from("relationship_insights")
-        .select("*")
+        .select("id, connection_id, kind, audience, summary, payload, model, generated_at")
         .in("connection_id", connIds)
-    : { data: [] };
+    : { data: [], error: null };
 
-  const { data: goals } = connIds.length
+  const { data: goals, error: goalsError } = connIds.length
     ? await supabase
         .from("connection_goals")
         .select("connection_id, body, done_at, created_by, created_at")
         .in("connection_id", connIds)
-    : { data: [] };
+    : { data: [], error: null };
 
-  const { data: reactions } = await supabase
+  const { data: reactions, error: reactionsError } = await supabase
     .from("answer_reactions")
     .select("instance_id, target_user_id, question_id, emoji, created_at")
     .eq("user_id", user.id);
 
-  const { data: safetyEvents } = await supabase
+  const { data: safetyEvents, error: safetyEventsError } = await supabase
     .from("safety_events")
     .select("*")
     .eq("user_id", user.id);
 
-  const { data: subscription } = await supabase
+  const { data: subscription, error: subscriptionError } = await supabase
     .from("subscriptions")
     .select("plan, status, current_period_end, updated_at")
     .eq("user_id", user.id)
     .maybeSingle();
 
   // Where you chose to include your profile reflections in a Blueprint (0037).
-  const { data: blueprintConsents } = await supabase
+  const { data: blueprintConsents, error: blueprintConsentsError } = await supabase
     .from("blueprint_intake_consent")
     .select("connection_id, granted_at")
     .eq("user_id", user.id);
   // Personal notes you wrote on your invites (0035; creator-only RLS).
-  const { data: inviteNotes } = await supabase
+  const { data: inviteNotes, error: inviteNotesError } = await supabase
     .from("invite_notes")
     .select("connection_id, note, updated_at")
     .eq("author_id", user.id);
   // Devices with notifications on (0034). Server-only table, so read with
   // the service role, scoped to this signed-in user. The endpoint works like
   // a credential, so only its push service host and dates are exported.
-  const { data: pushRows } = await createAdminClient()
+  const { data: pushRows, error: pushRowsError } = await createAdminClient()
     .from("push_subscriptions")
     .select("endpoint, created_at, last_used_at")
     .eq("user_id", user.id);
@@ -129,6 +139,33 @@ export async function GET() {
     created_at: r.created_at,
     last_used_at: r.last_used_at,
   }));
+
+  // A file that silently leaves something out would pass for the whole
+  // account, so any failed read means no file. Trying again is safe. (A table
+  // this database doesn't have yet holds nothing to export.)
+  const readErrors = Object.entries({
+    profile: profileError,
+    memberships: membershipsError,
+    connections: connectionsError,
+    responses: responsesError,
+    answeredInstances: answeredInstancesError,
+    discussions: discussionsError,
+    insights: insightsError,
+    goals: goalsError,
+    reactions: reactionsError,
+    safetyEvents: safetyEventsError,
+    subscription: subscriptionError,
+    blueprintConsents: blueprintConsentsError,
+    inviteNotes: inviteNotesError,
+    pushRows: pushRowsError,
+  }).flatMap(([part, error]) => (error && !MISSING_TABLE.has(error.code ?? "") ? [`${part}:${error.code}`] : []));
+  if (readErrors.length > 0) {
+    console.error("account export: incomplete read", readErrors.join(" "));
+    return NextResponse.json(
+      { error: "We couldn't put your whole file together just now. Try again in a minute." },
+      { status: 503, headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
 
   await logAudit(user.id, "account.export");
 
@@ -143,8 +180,8 @@ export async function GET() {
     discussions,
     reactions,
     shared_goals: goals,
-    insights,
-    safety_events: safetyEvents,
+    insights: exportInsights(insights),
+    safety_events: exportSafetyEvents(safetyEvents),
     subscription,
     blueprint_intake_consents: blueprintConsents,
     invite_notes: inviteNotes,
@@ -154,6 +191,8 @@ export async function GET() {
   return new NextResponse(JSON.stringify(payload, null, 2), {
     headers: {
       "Content-Type": "application/json",
+      // One person's private answers: never kept by a browser or proxy cache.
+      "Cache-Control": "private, no-store",
       "Content-Disposition":
         'attachment; filename="relationship-copilot-export.json"',
     },
