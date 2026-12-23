@@ -261,7 +261,7 @@ export default async function ConnectionPage({
   // Lazy backfill for pairs who joined before acceptInvite started creating
   // the instance. Idempotent; failure keeps the EMPTY_STATE Start answering
   // fallback. Does not change startOnboarding's both-joined gate or the reveal.
-  if (joinedCount >= 2 && !instance) {
+  if (dailyOpen && !instance) {
     try {
       const ensuredId = await ensureOnboardingInstance(supabase, id);
       if (ensuredId) {
