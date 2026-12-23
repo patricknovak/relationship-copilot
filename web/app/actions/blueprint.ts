@@ -273,16 +273,14 @@ export async function generateBlueprint(connectionId: string) {
     await admin.from("safety_events").insert({
       user_id: user.id,
       category: signal.categories[0] ?? "abuse",
-      surfaced_resources: { categories: signal.categories } as Json,
+      surfaced_resources: { categories: signal.categories, source: "shared_answers" } as Json,
     });
     await finalizeInsightClaim(admin, claimId, {
       summary: "Support resources",
-      payload: { safety: true, categories: signal.categories } as Json,
-      safety_flags: {
-        severity: "high",
-        categories: signal.categories,
-        reviewed: false,
-      } as Json,
+      // Both people can read this row, so it says only that support is shown.
+      // The detail for review is in the safety event above.
+      payload: { safety: true } as Json,
+      safety_flags: { severity: "high" } as Json,
     });
     await logAudit(user.id, "blueprint.withheld_safety", connectionId);
     // Support was shown instead of a Blueprint, so the free one is not spent.
@@ -329,10 +327,7 @@ export async function generateBlueprint(connectionId: string) {
     summary: bp.reflection.slice(0, 200),
     payload: bp as unknown as Json,
     model: grokModel(),
-    safety_flags: {
-      severity: signal.severity,
-      categories: signal.categories,
-    } as Json,
+    safety_flags: { severity: signal.severity } as Json,
   });
   await logAudit(user.id, "blueprint.generate", connectionId, { free: usedFree });
 
