@@ -7,7 +7,7 @@ import { submitResponse } from "@/app/actions/prompts";
 import { MICROCOPY } from "@/lib/firstRevealCopy";
 import SafetySupport from "@/components/SafetySupport";
 import { requestStageFocus } from "@/components/StageFocus";
-import { mergeEarlyAnswers, type AnswerMap } from "@/lib/earlyAnswers";
+import { hasUnsavedWords, mergeEarlyAnswers, type AnswerMap } from "@/lib/earlyAnswers";
 import type { PromptQuestion } from "@/lib/database.types";
 import { Icon } from "@/components/ui/Icon";
 
@@ -89,14 +89,21 @@ export default function AnswerForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Draft every change.
+  // Draft every change, and only changes. A copy of the saved answer is not a
+  // draft: kept on this device, it would come back over an edit made on
+  // another one, and sharing again would undo that edit.
   useEffect(() => {
     if (!hydrated.current) return;
     try {
-      localStorage.setItem(draftKey, JSON.stringify(answers));
+      if (hasUnsavedWords(questions, initialAnswers, answers)) {
+        localStorage.setItem(draftKey, JSON.stringify(answers));
+      } else {
+        localStorage.removeItem(draftKey);
+      }
     } catch {
       /* storage full/unavailable — typing still works, just no draft */
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answers, draftKey]);
 
   const answeredCount = useMemo(
