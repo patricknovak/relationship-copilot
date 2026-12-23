@@ -13,6 +13,7 @@ import {
 } from "@/lib/safety";
 import { isPendingInsightPayload } from "@/lib/insightRateLimit";
 import { aiEnabled } from "@/lib/grok";
+import { isClosedConnection } from "@/lib/connectionStatus";
 import { blueprintOffer, freeBlueprintState } from "@/lib/freeBlueprint";
 import PendingButton from "@/components/PendingButton";
 import NoticeBanner from "@/components/NoticeBanner";
@@ -29,6 +30,7 @@ const ERRORS: Record<string, string> = {
     "That's today's limit for regenerating this Blueprint. It will be available again tomorrow.",
   notready: "Finish your first questions together first — then the Blueprint unlocks.",
   ai: "The AI couldn't finish just now. Nothing was lost — try again in a moment.",
+  closed: "This connection is archived, so no new Blueprint can be made for it.",
   consent: "Couldn't save that choice just now. Try again in a moment.",
 };
 
@@ -104,7 +106,8 @@ export default async function BlueprintPage({
   // generation that died part-way; the action lets the pair try again on it
   // (generateBlueprint, "free_claim_recovered"), so the page offers that.
   const free = claimState === "used" && !isPremium && !payload ? "available" : claimState;
-  const offer = blueprintOffer({ isPremium: !!isPremium, aiOn, revealed, free });
+  const closed = isClosedConnection(conn.status);
+  const offer = blueprintOffer({ isPremium: !!isPremium, aiOn, revealed, free, closed });
   // A Blueprint that exists on a non-Premium connection is its free one.
   const showsFreeNote = !!payload && !payload.safety && !isPremium;
   const generate = generateBlueprint.bind(null, id);
@@ -160,7 +163,7 @@ export default async function BlueprintPage({
           <SafetyCard />
           {/* The free Blueprint is given back when support is shown instead,
               so a free pair can try again too, e.g. after later answers. */}
-          {(isPremium || offer === "free") && aiOn && (
+          {(isPremium || offer === "free") && aiOn && !closed && (
             <form action={generate} className="mt-4">
               <PendingButton
                 className="btn-secondary !px-4 !py-2 text-sm"
@@ -204,7 +207,7 @@ export default async function BlueprintPage({
               </Link>
             </p>
           )}
-          {isPremium && aiOn && (
+          {isPremium && aiOn && !closed && (
             <div className="flex flex-wrap items-center gap-3">
               {insight?.generated_at && (
                 <p className="text-xs text-ink-soft/80">
@@ -226,6 +229,16 @@ export default async function BlueprintPage({
               </form>
             </div>
           )}
+        </div>
+      ) : offer === "closed" ? (
+        <div className="card-tint mt-6">
+          <h2 className="font-semibold text-brand-700 dark:text-brand-300">
+            This connection is archived
+          </h2>
+          <p className="mt-1 text-sm text-ink-soft">
+            Nothing new can be made here, and nothing either of you wrote is
+            sent to an AI provider.
+          </p>
         </div>
       ) : offer === "premium" || offer === "free" ? (
         <div className="card-hero mt-6">
@@ -310,7 +323,7 @@ export default async function BlueprintPage({
 
       {/* Shown on premium connections, and always to someone who opted in,
           so consent can be withdrawn even after a plan lapses. */}
-      {user && (isPremium || offer === "free" || iShare) && conn.status !== "archived" && (
+      {user && (isPremium || offer === "free" || iShare) && !closed && (
         <section className="card mt-8 !p-4">
           <h2 className="font-semibold">Your profile reflections</h2>
           <p className="mt-1 text-sm text-ink-soft">

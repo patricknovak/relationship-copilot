@@ -11,13 +11,16 @@ vi.mock("@/lib/email", () => ({
   sendEmail: (...args: unknown[]) => sendEmail(...args),
 }));
 vi.mock("@/lib/audit", () => ({ logAudit: (...args: unknown[]) => logAudit(...args) }));
+// The entry points build their own client; tests set the one they get.
+let createdAdmin: unknown = null;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
-    throw new Error("tests pass their own admin client");
+    if (!createdAdmin) throw new Error("tests pass their own admin client");
+    return createdAdmin;
   },
 }));
 
-import { lifecycleTags, notifyUser } from "./notify";
+import { lifecycleTags, notifyDiscussionReply, notifyOtherMembersAfterSubmit, notifyUser } from "./notify";
 import { setRequestErrorReporter } from "./errorReporting";
 import { NotificationConfigError } from "./notifyConfig";
 
@@ -143,6 +146,36 @@ describe("notifyUser", () => {
     const { admin } = fakeAdmin({ ...claimed, "profiles.select": { data: null, error: { code: "57014" } } });
     expect(await notifyUser({ admin, ...input })).toBe("failed");
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  describe("right after an answer or a reply", () => {
+    const members = { "connection_members.select": { data: [{ user_id: "user-1" }, { user_id: "user-2" }], error: null } };
+    const run = async (connection: Result) => {
+      sendEmail.mockResolvedValue({ sent: true, id: "e1" });
+      createdAdmin = fakeAdmin({ ...claimed, ...members, "connections.select": connection }).admin;
+      const ids = { instanceId: "inst-1", connectionId: "conn-1" };
+      await notifyOtherMembersAfterSubmit({ ...ids, actorUserId: "user-2", revealed: false });
+      await notifyOtherMembersAfterSubmit({ ...ids, actorUserId: "user-2", revealed: true });
+      await notifyDiscussionReply({ ...ids, authorUserId: "user-2" });
+      return sendEmail.mock.calls.length;
+    };
+    afterEach(() => {
+      createdAdmin = null;
+    });
+
+    it("tells the other person while the connection is live", async () => {
+      expect(await run({ data: { status: "active" }, error: null })).toBe(3);
+      expect(await run({ data: { status: "onboarding" }, error: null })).toBe(6);
+    });
+
+    it.each(["archived", "blocked"])("sends nothing about a connection that is %s", async (status) => {
+      expect(await run({ data: { status }, error: null })).toBe(0);
+    });
+
+    it("sends nothing when the connection could not be read", async () => {
+      expect(await run({ data: null, error: { code: "57014" } })).toBe(0);
+      expect(await run({ data: null, error: null })).toBe(0);
+    });
   });
 
   describe("with email not configured", () => {
