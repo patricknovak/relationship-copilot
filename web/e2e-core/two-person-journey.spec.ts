@@ -57,6 +57,64 @@ test("words typed before the page has finished loading count, and the draft surv
   await expect(s).toHaveTitle(/^Your question/);
 });
 
+test("changing a saved answer before the page has finished loading replaces it", async ({ browser }) => {
+  const sam = await makeUser("sam-edits", "Sam");
+  const s = await signedInPage(browser, sam.email, "/connections/new");
+  const connectionId = await startConnection(s, /friend/i);
+  await pinDailyToFreeText(connectionId);
+  const { data: daily } = await admin
+    .from("prompt_instances")
+    .select("id")
+    .eq("connection_id", connectionId)
+    .eq("kind", "daily")
+    .single();
+  const { error } = await admin
+    .from("prompt_instances")
+    .update({
+      questions: [
+        { id: "q1", text: "How close did today feel?", format: "scale", min: 1, max: 5 },
+        { id: "q2", text: "What helped?", format: "free_text" },
+      ],
+    })
+    .eq("id", daily!.id);
+  expect(error).toBeNull();
+  const question = `/connections/${connectionId}/prompts/${daily!.id}`;
+  await s.goto(question);
+  await s.locator("label", { hasText: /^3$/ }).click();
+  await s.locator("textarea").fill("You called me.");
+  await s.getByRole("button", { name: /share when ready/i }).click();
+  await expectAnswerCount(sam.id, 1);
+  await expect(s.getByRole("button", { name: /update my answers/i })).toBeVisible();
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await s.route(/\.js(\?|$)/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await s.goto(question, { waitUntil: "commit" });
+  await s.locator("label", { hasText: /^4$/ }).click();
+  await s.locator("textarea").fill("You called me twice.");
+  release();
+
+  // Only the running form writes the draft, so this waits for the script.
+  const draft = () =>
+    s.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? "null"),
+      `rc-draft-${daily!.id}-${sam.id}`,
+    );
+  await expect.poll(draft).toEqual({ q1: "4", q2: "You called me twice." });
+  await expect(s.getByRole("radio", { name: "4", exact: true })).toBeChecked();
+  await s.getByRole("button", { name: /update my answers/i }).click();
+  await expect
+    .poll(
+      async () =>
+        (await admin.from("prompt_responses").select("answers").eq("user_id", sam.id).single()).data
+          ?.answers,
+    )
+    .toEqual({ q1: "4", q2: "You called me twice." });
+});
+
 test("an invite opened inside another app shows the way to a real browser", async ({ browser }) => {
   const sam = await makeUser("sam-inapp", "Sam");
   const s = await signedInPage(browser, sam.email, "/connections/new");
