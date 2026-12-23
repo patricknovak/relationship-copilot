@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickWeeklySuggestion, weekIndex } from "./suggestion";
+import { pickWeeklySuggestion, situationalLast, weekIndex } from "./suggestion";
 
 const T = [
   { id: "b", kind: "quiz", title: "B", description: null },
@@ -29,5 +29,23 @@ describe("pickWeeklySuggestion", () => {
   it("weekIndex handles bad input", () => {
     expect(weekIndex("nope")).toBe(0);
     expect(weekIndex("2026-10-15") - weekIndex("2026-10-08")).toBe(1);
+  });
+});
+
+describe("activities written for one situation", () => {
+  const items = [
+    { id: "a", kind: "challenge", title: "Remembering together", description: null },
+    { id: "b", kind: "challenge", title: "Gratitude exchange", description: null },
+    { id: "c", kind: "challenge", title: "The new-parent reset", description: null },
+  ];
+  it("are never suggested unasked, in any week", () => {
+    for (let w = 0; w < 6; w++) {
+      const day = new Date(Date.UTC(2026, 11, 1 + 7 * w)).toISOString().slice(0, 10);
+      expect(pickWeeklySuggestion(items, new Set(), day)?.id).toBe("b");
+    }
+    expect(pickWeeklySuggestion(items, new Set(["b"]), "2026-12-01")).toBeNull();
+  });
+  it("stay available, after everything else", () => {
+    expect(situationalLast(items).map((i) => i.id)).toEqual(["b", "a", "c"]);
   });
 });

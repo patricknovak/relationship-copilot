@@ -211,7 +211,7 @@ export function buildNotificationEmail(
       cta = "Open your connection";
       break;
     case "turn_reminder":
-      subject = `${who} is still waiting on your answers`;
+      subject = `${who}'s answers are ready when you are`;
       lead = `${who} answered a while ago. Their answers stay private until you share yours, so whenever you're ready, finish yours to see both side by side. This is the only reminder we'll send for it.`;
       cta = "Finish your answers";
       break;
@@ -233,7 +233,8 @@ export function buildNotificationEmail(
       cta = "Open your invite";
       break;
     case "daily_ready":
-      subject = "Today's question is ready";
+      // Named, so two connections on one morning are two different emails.
+      subject = `Today's question for you and ${whoMid}`;
       lead = `A new question is waiting for you and ${whoMid}. Answer in private; it reveals when you both have.`;
       cta = "Answer today's question";
       break;
@@ -372,7 +373,7 @@ export function buildPushCopy(
       return { title: `${who} joined`, body: "You're connected. Answer in private; it reveals when you both have.", tag: `joined-${instanceId}` };
     case "turn_reminder":
       // Same tag as your_turn, so the reminder replaces the first nudge.
-      return { title: `${who} is still waiting`, body: "Answer when you have a minute. It reveals when you both have.", tag: `turn-${instanceId}` };
+      return { title: `${who}'s answers are ready`, body: "Answer when you have a minute. It reveals when you both have.", tag: `turn-${instanceId}` };
     case "first_question":
       return { title: "Your first question is ready", body: "Answer in private. It reveals when you both have.", tag: `first-${instanceId}` };
     case "first_question_reminder":

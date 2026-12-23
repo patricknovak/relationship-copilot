@@ -223,6 +223,33 @@ describe("buildPushCopy", () => {
   it("lets the turn reminder replace the first your-turn nudge", () => {
     const reminder = buildPushCopy("turn_reminder", "Sam Rivera", "i");
     expect(reminder.tag).toBe(buildPushCopy("your_turn", "Sam", "i").tag);
-    expect(reminder.title).toBe("Sam is still waiting");
+    expect(reminder.title).toBe("Sam's answers are ready");
+  });
+});
+
+describe("two connections, one inbox", () => {
+  it("names the person, so a partner's and a parent's daily emails differ", () => {
+    const mail = (themName: string | null) =>
+      buildNotificationEmail({
+        kind: "daily_ready",
+        themName,
+        questionText: "What made you smile?",
+        instanceUrl: "https://example.com/connections/1/prompts/2",
+        unsubscribeUrl: "https://example.com/u",
+      }).subject;
+    expect(mail("Alex Kim")).toBe("Today's question for you and Alex");
+    expect(mail("Rosa")).toBe("Today's question for you and Rosa");
+    expect(mail(null)).toBe("Today's question for you and your person");
+  });
+
+  it("reminds about their answers without saying anyone is kept waiting", () => {
+    const e = buildNotificationEmail({
+      kind: "turn_reminder",
+      themName: "Sam",
+      instanceUrl: "https://example.com/connections/1/prompts/2",
+      unsubscribeUrl: "https://example.com/u",
+    });
+    expect(e.subject).toBe("Sam's answers are ready when you are");
+    expect(`${e.subject} ${e.text}`).not.toMatch(/waiting on you/i);
   });
 });

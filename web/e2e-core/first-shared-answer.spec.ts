@@ -226,10 +226,10 @@ test("a joiner who drifts off hears once that an early answer is waiting", async
     expect(res.status()).toBe(200);
   };
   await tick();
-  const mail = await waitForEmail(alex.email, /^Sam is still waiting on your answers/);
+  const mail = await waitForEmail(alex.email, /^Sam's answers are ready when you are/);
   expect(mail.text).toContain(questionPath);
   expect(mail.text).not.toContain(`Sam waits ${stamp}`);
   await tick();
-  expect(await emailsTo(alex.email, /^Sam is still waiting/)).toHaveLength(1);
-  expect(await emailsTo(sam.email, /still waiting/)).toHaveLength(0);
+  expect(await emailsTo(alex.email, /^Sam's answers are ready/)).toHaveLength(1);
+  expect(await emailsTo(sam.email, /answers are ready/)).toHaveLength(0);
 });

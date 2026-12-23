@@ -56,7 +56,7 @@ test("an earlier day the other person answered comes back as waiting on you", as
   // without Sam's words.
   await a.goto(`/connections/${connectionId}`);
   await expect(
-    a.getByRole("heading", { name: "Sam is waiting on your answer." }),
+    a.getByRole("heading", { name: "Sam answered this one. Yours opens both." }),
   ).toBeVisible();
   await expect(a.locator("body")).not.toContainText(SAM_WORDS);
   await a.getByRole("link", { name: new RegExp(QUESTION.replace("?", "\\?")) }).click();
@@ -73,5 +73,5 @@ test("an earlier day the other person answered comes back as waiting on you", as
 
   // Nothing is left waiting on Alex.
   await a.goto(`/connections/${connectionId}`);
-  await expect(a.getByRole("heading", { name: /waiting on your answer/i })).toHaveCount(0);
+  await expect(a.getByRole("heading", { name: /yours opens both/i })).toHaveCount(0);
 });

@@ -226,7 +226,7 @@ test("the hourly job re-sends a missed 'your turn' once, in the recipient's dayt
     headers: { authorization: `Bearer ${CRON_SECRET}` },
   });
   expect(daily.status()).toBe(200);
-  expect(await emailsTo(alex.email, /^Today's question is ready/)).toHaveLength(0);
+  expect(await emailsTo(alex.email, /^Today's question for you and/)).toHaveLength(0);
   await expectAnswerCount(alex.id, 0);
 });
 

@@ -169,3 +169,36 @@ export async function updateNotificationPrefs(formData: FormData) {
   revalidatePath("/account");
   redirect("/account?saved=notifications");
 }
+
+// The hub's one-tap "email me each new question" (the same switch as Account
+// → Notifications → Today's question is ready). Only that switch changes.
+export async function turnOnDailyReminder(connectionId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const back = safeNextPath(`/connections/${connectionId}`, "/connections");
+  if (!user) redirect(`/login?next=${encodeURIComponent(back)}`);
+
+  // A failed read must not be taken for "nothing saved": writing the merged
+  // blob then would switch back on what they had turned off.
+  const { data: existing, error: readError } = await supabase
+    .from("profiles")
+    .select("preferences")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (readError || !existing) redirect(`${back}?notice=daily-failed`);
+
+  const next = withNotificationPrefs(existing.preferences, {
+    daily_ready: true,
+  }) as unknown as Json;
+  const { error } = await supabase
+    .from("profiles")
+    .update({ preferences: next })
+    .eq("id", user.id);
+  if (error) redirect(`${back}?notice=daily-failed`);
+
+  revalidatePath("/account");
+  revalidatePath(back);
+  redirect(`${back}?notice=daily-on`);
+}
