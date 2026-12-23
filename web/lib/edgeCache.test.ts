@@ -30,10 +30,17 @@ describe("edgeCacheKey", () => {
 
 describe("isCacheableResponse", () => {
   it("stores only successful images", () => {
-    expect(isCacheableResponse(200, "image/png")).toBe(true);
-    expect(isCacheableResponse(500, "image/png")).toBe(false);
-    expect(isCacheableResponse(200, "text/html")).toBe(false);
-    expect(isCacheableResponse(200, null)).toBe(false);
+    const type = (value: string) => new Headers({ "content-type": value });
+    expect(isCacheableResponse(200, type("image/png"))).toBe(true);
+    expect(isCacheableResponse(500, type("image/png"))).toBe(false);
+    expect(isCacheableResponse(200, type("text/html"))).toBe(false);
+    expect(isCacheableResponse(200, new Headers())).toBe(false);
+  });
+
+  it("never stores a response that sets a cookie", () => {
+    const headers = new Headers({ "content-type": "image/png" });
+    headers.append("set-cookie", "session=x; Path=/");
+    expect(isCacheableResponse(200, headers)).toBe(false);
   });
 
   it("uses a long shared TTL", () => {

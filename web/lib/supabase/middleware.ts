@@ -9,6 +9,9 @@ const PROTECTED_PREFIXES = ["/onboarding", "/connections", "/account"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
+  // Set by @supabase/ssr with refreshed session cookies: "never cache this".
+  // Kept here because it hands them over only once per request.
+  const cacheHeaders: Record<string, string> = {};
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -20,6 +23,7 @@ export async function updateSession(request: NextRequest) {
         },
         setAll(
           cookiesToSet: { name: string; value: string; options: CookieOptions }[],
+          headers: Record<string, string> = {},
         ) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
@@ -28,6 +32,10 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options),
           );
+          Object.assign(cacheHeaders, headers);
+          for (const [key, value] of Object.entries(cacheHeaders)) {
+            response.headers.set(key, value);
+          }
         },
       },
     },

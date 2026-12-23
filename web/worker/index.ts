@@ -49,7 +49,7 @@ async function cachedFetch(request: Request, env: unknown, ctx: Ctx): Promise<Re
   if (hit) return hit;
 
   const res = await app.fetch(request, env, ctx);
-  if (!isCacheableResponse(res.status, res.headers.get("content-type"))) return res;
+  if (!isCacheableResponse(res.status, res.headers)) return res;
   const out = new Response(res.body, res);
   out.headers.set("Cache-Control", OG_CACHE_CONTROL);
   ctx.waitUntil(cache.put(key, out.clone()));
