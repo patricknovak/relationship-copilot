@@ -136,6 +136,47 @@ async function recipientEmail(admin: Admin, userId: string): Promise<string | nu
   return data.user.email;
 }
 
+/** "Your turn" about daily questions, in a row, before we go quiet. */
+export const MAX_UNANSWERED_TURNS = 3;
+
+// When one person answers every day and the other has drifted off, the quiet
+// one would get "your turn" every day for as long as it lasts. After three in
+// a row about this connection's daily questions with no answer of any kind
+// from them here, the rest go unsent until they answer something again. The
+// app itself still shows what is waiting. Kinds, ids and times only; answer
+// text is never read. Null when it could not be worked out.
+async function goneQuiet(
+  admin: Admin,
+  input: { userId: string; instanceId: string; connectionId: string },
+): Promise<boolean | null> {
+  const [instance, lastAnswer] = await Promise.all([
+    admin.from("prompt_instances").select("kind").eq("id", input.instanceId).maybeSingle(),
+    admin
+      .from("prompt_responses")
+      .select("submitted_at, prompt_instances!inner(connection_id)")
+      .eq("user_id", input.userId)
+      .eq("prompt_instances.connection_id", input.connectionId)
+      .order("submitted_at", { ascending: false })
+      .limit(1),
+  ]);
+  if (instance.error || lastAnswer.error) return null;
+  // The first set, quizzes and challenges are rare and keep their one email.
+  if (instance.data?.kind !== "daily") return false;
+
+  const answers = (lastAnswer.data ?? []) as unknown as { submitted_at: string }[];
+  let log = admin
+    .from("notification_log")
+    .select("instance_id, prompt_instances!inner(connection_id, kind)")
+    .eq("user_id", input.userId)
+    .eq("kind", "your_turn")
+    .eq("prompt_instances.connection_id", input.connectionId)
+    .eq("prompt_instances.kind", "daily");
+  if (answers[0]) log = log.gt("sent_at", answers[0].submitted_at);
+  const { data, error } = await log.limit(MAX_UNANSWERED_TURNS);
+  if (error) return null;
+  return (data ?? []).length >= MAX_UNANSWERED_TURNS;
+}
+
 // Send one notification to one user about one instance, exactly once, on
 // every channel that is set up (email and/or web push). The once-only claim
 // covers the event, not the channel. Returns what happened so cron can
@@ -144,6 +185,7 @@ export type NotifyOutcome =
   | "sent"
   | "skipped_pref"
   | "skipped_dup"
+  | "skipped_quiet"
   | "skipped_config"
   | "failed";
 
@@ -191,6 +233,12 @@ export async function notifyUser(input: {
     const pushOn = !!vapid && (await hasPushDevice(admin, input.userId));
     if (!emailOn && !pushOn) return configSkip();
 
+    const quiet = input.kind === "your_turn" ? await goneQuiet(admin, input) : false;
+    if (quiet === null) {
+      console.error("[notify] quiet check failed", input.kind);
+      return "failed"; // unclaimed, so the hourly sweep tries again
+    }
+
     // Claim first; a conflict means this exact notification already went out.
     const { data: claimed, error: claimError } = await admin
       .from("notification_log")
@@ -210,6 +258,10 @@ export async function notifyUser(input: {
       return "failed";
     }
     if (!claimed || claimed.length === 0) return "skipped_dup";
+    // Marked as handled but not sent. The marker keeps everything that reads
+    // the log exactly as it was (the hourly sweep doesn't pick this up or
+    // send it late, reminders keep their timing); only the message is gone.
+    if (quiet) return "skipped_quiet";
 
     // From here on, if no channel confirms delivery the claim is released so
     // a later trigger can retry. A send that times out after the provider

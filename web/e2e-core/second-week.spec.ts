@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { admin, connectedPair, makeUser, signedInPage } from "./helpers";
+import { admin, answerAll, connectedPair, emailsTo, makeUser, signedInPage, waitForEmail } from "./helpers";
 
 // Days 1 to 14 of a real pair, by moving their questions into the past: they
 // answer one question a day and have not sat down to the long first set.
@@ -180,4 +180,47 @@ test("after someone leaves, what was revealed can still be found", async ({ brow
   await s.getByRole("link", { name: /Everything you've revealed/ }).click();
   await s.getByRole("link", { name: /Question for day -1/ }).click();
   await expect(s.locator("body")).toContainText("Kept words");
+});
+
+test("after three unanswered your-turn emails the fourth stays home, per connection", async ({ browser }) => {
+  const alex = await makeUser("alex", "Alex");
+  const sam = await makeUser("sam", "Sam");
+  const rosa = await makeUser("rosa", "Rosa");
+
+  /** `them` answered the last days, Alex was told `told` times, and now `them` answers today. */
+  async function answersAgain(them: { id: string; email: string }, type: string, told: number) {
+    const id = await freshPair(type, them, alex);
+    for (let d = -told; d <= -1; d++) {
+      const instance_id = await answeredDay(id, d, [them.id], "x");
+      const { error } = await admin
+        .from("notification_log")
+        .insert({ instance_id, user_id: alex.id, kind: "your_turn" });
+      expect(error).toBeNull();
+    }
+    const today = await answeredDay(id, 0, [], "");
+    const p = await signedInPage(browser, them.email, `/connections/${id}/prompts/${today}`);
+    await answerAll(p, "Today's sealed words");
+    await expect
+      .poll(async () => {
+        const { data } = await admin
+          .from("notification_log")
+          .select("kind")
+          .eq("instance_id", today)
+          .eq("user_id", alex.id);
+        return (data ?? []).map((r) => r.kind);
+      }, { timeout: 30_000 })
+      .toEqual(["your_turn"]);
+    return id;
+  }
+
+  const quiet = await answersAgain(sam, "romantic", 3);
+  await answersAgain(rosa, "family", 2);
+  await waitForEmail(alex.email, /^Rosa answered/);
+  expect(await emailsTo(alex.email, /^Sam answered/)).toHaveLength(0);
+
+  // The app still shows what is waiting.
+  const a = await signedInPage(browser, alex.email, "/connections");
+  await expect(a.getByRole("link", { name: /Sam/ })).toContainText("Your turn");
+  await a.goto(`/connections/${quiet}`);
+  await expect(a.locator("#today")).toContainText("Your turn");
 });

@@ -34,7 +34,7 @@ function fakeAdmin(results: Record<string, Result>) {
     let verb = "select";
     const b: Record<string, unknown> = {};
     const chain = () => b;
-    for (const m of ["eq", "in", "gte", "not", "maybeSingle"]) b[m] = chain;
+    for (const m of ["eq", "in", "gt", "gte", "not", "order", "limit", "maybeSingle"]) b[m] = chain;
     b.select = () => b;
     for (const m of ["insert", "update", "delete"]) {
       b[m] = (payload?: unknown) => {
