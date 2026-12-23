@@ -81,7 +81,9 @@ export type BlueprintOffer =
   /** Not Premium and the free one is used (or unsupported): see Premium. */
   | "upsell"
   /** The AI provider is not switched on here: nothing to generate or sell. */
-  | "ai-off";
+  | "ai-off"
+  /** Archived or blocked connection: nothing new is generated for it. */
+  | "closed";
 
 /** What the Blueprint page and hub card offer when no Blueprint exists yet. */
 export function blueprintOffer(input: {
@@ -89,7 +91,9 @@ export function blueprintOffer(input: {
   aiOn: boolean;
   revealed: boolean;
   free: FreeBlueprintState;
+  closed?: boolean;
 }): BlueprintOffer {
+  if (input.closed) return "closed";
   if (!input.aiOn) return "ai-off";
   if (input.isPremium) return "premium";
   if (input.free !== "available") return "upsell";

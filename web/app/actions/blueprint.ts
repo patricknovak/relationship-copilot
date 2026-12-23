@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buildRedactor } from "@/lib/redact";
 import { assessSafety } from "@/lib/safetyClassifier";
 import { logAudit } from "@/lib/audit";
+import { isClosedConnection } from "@/lib/connectionStatus";
 import { aiEnabled, grokChat, grokModel } from "@/lib/grok";
 import { claimFreeBlueprint, releaseFreeBlueprint } from "@/lib/freeBlueprint";
 import {
@@ -54,10 +55,15 @@ export async function generateBlueprint(connectionId: string) {
 
   const { data: conn } = await supabase
     .from("connections")
-    .select("id, type")
+    .select("id, type, status")
     .eq("id", connectionId)
     .maybeSingle();
   if (!conn) redirect("/connections");
+
+  // Someone left (or was removed): nothing they wrote is sent to the AI
+  // provider any more. The weekly digest has the same rule. A Blueprint that
+  // already exists stays readable.
+  if (isClosedConnection(conn.status)) back("closed");
 
   // The AI provider must be switched on here (production requires the
   // no-training attestation, lib/grok.ts). Checked first so nobody spends

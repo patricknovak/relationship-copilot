@@ -26,6 +26,12 @@ describe("blueprintOffer", () => {
     expect(blueprintOffer({ ...base, aiOn: false, isPremium: true })).toBe("ai-off");
   });
 
+  it("offers nothing new on a closed connection, whatever the plan", () => {
+    expect(blueprintOffer({ ...base, closed: true })).toBe("closed");
+    expect(blueprintOffer({ ...base, closed: true, isPremium: true })).toBe("closed");
+    expect(blueprintOffer({ ...base, closed: false })).toBe("free");
+  });
+
   it("Premium always generates", () => {
     expect(blueprintOffer({ ...base, isPremium: true, free: "used" })).toBe("premium");
     expect(blueprintOffer({ ...base, isPremium: true, revealed: false })).toBe("premium");
