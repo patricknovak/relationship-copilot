@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { withJoinIntent } from "@/lib/invite";
 import { createClient } from "@/lib/supabase/client";
 import { parseAuthFragment } from "@/lib/authFragment";
 
@@ -44,7 +45,12 @@ export default function AuthFragmentSession() {
       }
       supabase.auth.setSession(tokens).then(({ error }) => {
         scrub();
-        if (!error) router.refresh();
+        if (error) return;
+        // An emailed invite was opened by the person it was sent to: join.
+        const { pathname, search } = window.location;
+        const next = search ? pathname : withJoinIntent(pathname);
+        if (next === pathname) router.refresh();
+        else router.replace(next);
       });
     });
   }, [router]);

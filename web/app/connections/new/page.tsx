@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createConnection } from "@/app/actions/connections";
 import { CONNECTION_TYPES, FREE_CONNECTION_CAP } from "@/lib/relationships";
@@ -9,6 +10,8 @@ import { suggestedFirstName } from "@/lib/profileName";
 import { parseQuestionsListParam } from "@/lib/questionsCta";
 import type { ConnectionType, PromptQuestion } from "@/lib/database.types";
 import { Icon, TYPE_ICON, TYPE_TINT } from "@/components/ui/Icon";
+
+export const metadata: Metadata = { title: "New connection" };
 
 export default async function NewConnectionPage({
   searchParams,

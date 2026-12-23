@@ -171,6 +171,13 @@ endpoint enforces captcha):
       invite page consumes the implicit-flow tokens client-side
       (`AuthFragmentSession`), so with just this line the default email
       template already signs the invitee in and auto-joins them.
+- [ ] **Sign-in emails that work on any device** (Authentication → Emails):
+      paste `supabase/templates/magic-link.html` into both **Magic Link** and
+      **Confirm signup** (a new person gets the second). With Supabase's
+      default link, opening the email on another phone, or from an invite
+      tapped inside Instagram or Messenger, fails with "That sign-in link
+      didn't work". Checked against the same auth server version locally
+      (2026-12-22): default link fails there, this one signs in and joins.
 - [ ] Optional hardening (Authentication → Emails → Invite user template):
       point the link at the token-hash callback for a server-side sign-in
       instead of the fragment handoff:

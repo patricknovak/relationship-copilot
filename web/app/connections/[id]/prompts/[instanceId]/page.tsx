@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import PromptInstanceView from "@/components/PromptInstanceView";
@@ -8,6 +9,8 @@ const TITLES: Record<string, string> = {
   quiz: "Quiz",
   challenge: "Challenge",
 };
+
+export const metadata: Metadata = { title: "Your question" };
 
 export default async function PromptPage({
   params,

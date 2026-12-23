@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient, getUser } from "@/lib/supabase/server";
@@ -45,6 +46,8 @@ type Payload = {
   focus_areas?: string[];
   reflection?: string;
 };
+
+export const metadata: Metadata = { title: "Relationship Blueprint" };
 
 export default async function BlueprintPage({
   params,

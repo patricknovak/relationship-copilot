@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { continueLine } from "@/lib/signInCopy";
+import { continueLine, signInVia } from "@/lib/signInCopy";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -12,11 +13,15 @@ import {
 } from "@/lib/inviteStatus";
 import type { ConnectionType } from "@/lib/database.types";
 import AutoAcceptInvite from "@/components/AutoAcceptInvite";
+import { JoinInvite, SwitchAccount } from "@/components/JoinInvite";
+import InAppBrowserNotice from "@/components/InAppBrowserNotice";
+import { detectInAppBrowser } from "@/lib/inAppBrowser";
 import AuthFragmentSession from "@/components/AuthFragmentSession";
 import { inviterAnsweredLine } from "@/lib/firstRevealCopy";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon, TYPE_ICON, TYPE_TINT } from "@/components/ui/Icon";
 import { BrandTile } from "@/components/Brand";
+import { CANONICAL_ORIGIN } from "@/lib/site";
 
 // Static for every code — never look up the invite in generateMetadata.
 // Unfurl caches and search indexes must not see inviter names, relationship
@@ -54,7 +59,7 @@ type InvitePreview =
       /** Joining leads to one question, not the whole first set. */
       oneQuestion: boolean;
     }
-  | { status: InviteFailureStatus };
+  | { status: InviteFailureStatus; connectionId?: string; createdBy?: string | null };
 
 // Possession of the (unguessable, single-use) code authorizes the preview.
 // Admin client is read-only for the minimal fields shown. Used vs unknown
@@ -94,7 +99,9 @@ async function loadInvitePreview(code: string): Promise<InvitePreview> {
     closed: conn?.status === "archived" || conn?.status === "blocked",
   });
 
-  if (status !== "ok") return { status };
+  if (status !== "ok") {
+    return { status, connectionId: conn?.id, createdBy: conn?.created_by };
+  }
 
   // created_by can be null if the creator's account was since deleted.
   let inviterName: string | null = null;
@@ -142,16 +149,43 @@ async function loadInvitePreview(code: string): Promise<InvitePreview> {
 
 export default async function InvitePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ code: string }>;
+  searchParams: Promise<{ join?: string }>;
 }) {
   const { code } = await params;
+  // Set by the sign-in routes: they came from this invite's own button.
+  const cameToJoin = (await searchParams).join === "1";
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   const invite = await loadInvitePreview(code);
+
+  // Your own link, past its 14 days: "ask the person who invited you" is
+  // you. The connection page makes a fresh one.
+  if (invite.status === "expired" && user && user.id === invite.createdBy) {
+    return (
+      <Shell>
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-paper-warm text-ink-soft">
+          <Icon name="clock" className="h-7 w-7" />
+        </span>
+        <p className="eyebrow mt-5">Your invite</p>
+        <h1 className="mt-3 text-display-md">Your invite link has expired</h1>
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          Links work for 14 days. Make a fresh one and send it to your person.
+        </p>
+        <Link
+          href={`/connections/${invite.connectionId}#invite`}
+          className="btn-primary btn-lg mt-8"
+        >
+          Get a new link
+        </Link>
+      </Shell>
+    );
+  }
 
   if (invite.status !== "ok") {
     const copy = INVITE_FAILURE_COPY[invite.status];
@@ -212,11 +246,13 @@ export default async function InvitePage({
           join you here.
         </p>
         <Link
-          href={`/connections/${invite.connectionId}`}
+          href={`/connections/${invite.connectionId}#invite`}
           className="btn-primary btn-lg mt-8"
         >
           Back to your connection
         </Link>
+        <p className="mt-6 text-sm text-ink-soft">Sharing this device with them?</p>
+        <SwitchAccount code={code} label="Sign out so they can join" />
       </Shell>
     );
   }
@@ -231,6 +267,20 @@ export default async function InvitePage({
       .maybeSingle();
     if (membership) redirect(`/connections/${invite.connectionId}`);
   }
+
+  let account = user?.email ?? "this account";
+  if (user && !cameToJoin) {
+    const { data: me } = await supabase
+      .from("profiles")
+      .select("display_name")
+      .eq("id", user.id)
+      .maybeSingle();
+    account = me?.display_name?.trim() || account;
+  }
+  const inApp =
+    user || !signInVia().includes("Google")
+      ? null
+      : detectInAppBrowser((await headers()).get("user-agent"));
 
   const typeBlurb =
     CONNECTION_TYPES.find((t) => t.value === invite.type)?.blurb ?? "";
@@ -289,7 +339,18 @@ export default async function InvitePage({
       )}
 
       {user ? (
-        <AutoAcceptInvite code={code} />
+        cameToJoin ? (
+          <AutoAcceptInvite code={code} />
+        ) : (
+          <JoinInvite code={code} account={account} />
+        )
+      ) : inApp ? (
+        <div className="mt-8">
+          <InAppBrowserNotice browser={inApp} url={`${siteBase()}/invite/${code}`} />
+          <Link href={`/login?next=/invite/${code}`} className="btn-ghost btn-sm mt-4">
+            Or stay here and use email
+          </Link>
+        </div>
       ) : (
         <>
           <Link
@@ -306,6 +367,10 @@ export default async function InvitePage({
       )}
     </Shell>
   );
+}
+
+function siteBase(): string {
+  return process.env.NEXT_PUBLIC_SITE_URL || CANONICAL_ORIGIN;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {

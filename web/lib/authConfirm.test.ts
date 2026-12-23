@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   AUTH_LINK_FAILED_MESSAGE,
@@ -136,5 +137,19 @@ describe("normalizeAuthNextParam", () => {
     expect(normalizeAuthNextParam("/auth/callbacks?next=%2Fx", origin)).toBe(
       "/auth/callbacks?next=%2Fx",
     );
+  });
+});
+
+describe("sign-in email template", () => {
+  it("links to /auth/confirm, which works in any browser, with an accepted type", () => {
+    const html = readFileSync(
+      new URL("../../supabase/templates/magic-link.html", import.meta.url),
+      "utf8",
+    );
+    const href = /href="([^"]*token_hash[^"]*)"/.exec(html)?.[1]?.replaceAll("&amp;", "&");
+    expect(href).toContain("{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}");
+    expect(href).toContain("next={{ .RedirectTo }}");
+    expect(parseConfirmOtpType(/type=(\w+)/.exec(href!)?.[1])).toBe("email");
+    expect(html).not.toContain('href="{{ .ConfirmationURL }}"');
   });
 });

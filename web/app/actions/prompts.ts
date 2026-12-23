@@ -157,6 +157,22 @@ export async function startElective(connectionId: string, templateId: string) {
 
 const MAX_ANSWER_LENGTH = 8000;
 
+const CLOSED_CONNECTION_ERROR =
+  "This connection has been archived, so nothing new can be shared here. Nothing was sent.";
+
+/** Archived (someone left or deleted their account) or blocked. */
+async function isClosedConnection(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  connectionId: string,
+): Promise<boolean> {
+  const { data } = await supabase
+    .from("connections")
+    .select("status")
+    .eq("id", connectionId)
+    .maybeSingle();
+  return data?.status === "archived" || data?.status === "blocked";
+}
+
 // Submit (or, while still open, re-submit) the current user's answers to an
 // instance. The reveal trigger flips the instance once everyone has answered.
 // Returns friendly errors instead of throwing — this form holds up to 20
@@ -175,7 +191,8 @@ export async function submitResponse(input: {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?next=/connections/${connectionId}`);
+  // Back to this question afterwards: the draft is waiting on its page.
+  if (!user) redirect(`/login?next=/connections/${connectionId}/prompts/${instanceId}`);
 
   const { data: instance } = await supabase
     .from("prompt_instances")
@@ -193,6 +210,13 @@ export async function submitResponse(input: {
       error:
         "This one has already revealed — answers are locked now. Refresh to see them side by side.",
     };
+  }
+
+  // Someone left while this page was open. Saving would ask for an answer
+  // nobody is waiting for, email the person who left ("your turn"), and could
+  // still reveal what they wrote before leaving.
+  if (await isClosedConnection(supabase, instance.connection_id)) {
+    return { error: CLOSED_CONNECTION_ERROR };
   }
 
   // Trust boundary: accept only known question ids, as trimmed strings.
@@ -417,6 +441,9 @@ export async function postDiscussion(input: {
     .maybeSingle();
   if (!instance || instance.connection_id !== connectionId) {
     return { error: "This discussion is no longer available." };
+  }
+  if (await isClosedConnection(supabase, connectionId)) {
+    return { error: CLOSED_CONNECTION_ERROR };
   }
 
   const { error } = await supabase

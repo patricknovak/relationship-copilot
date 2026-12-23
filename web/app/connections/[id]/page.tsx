@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { signInVia } from "@/lib/signInCopy";
 import { notFound } from "next/navigation";
@@ -119,6 +120,8 @@ const NOTICES: Record<
     text: "Couldn't save that goal just now — try again in a moment.",
   },
 };
+
+export const metadata: Metadata = { title: "Your connection" };
 
 export default async function ConnectionPage({
   params,

@@ -1,4 +1,7 @@
 <!-- Subject: Your sign-in link for Relationship Copilot -->
+<!-- Paste into BOTH "Magic Link" and "Confirm signup": someone new gets the
+     second one. The link goes to /auth/confirm, so it works on any phone or
+     browser; {{ .ConfirmationURL }} only works in the browser that asked. -->
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -46,7 +49,7 @@
                 </p>
                 <p style="margin: 0 0 24px; text-align: center">
                   <a
-                    href="{{ .ConfirmationURL }}"
+                    href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email&amp;next={{ .RedirectTo }}"
                     style="
                       display: inline-block;
                       background: #74386f;

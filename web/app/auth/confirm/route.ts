@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withJoinIntent } from "@/lib/invite";
 import { createClient } from "@/lib/supabase/server";
 import {
   normalizeAuthNextParam,
@@ -58,7 +59,9 @@ export async function GET(request: Request) {
     );
   }
 
-  if (explicitNext) return NextResponse.redirect(`${origin}${explicitNext}`);
+  if (explicitNext) {
+    return NextResponse.redirect(`${origin}${withJoinIntent(explicitNext)}`);
+  }
 
   if (user) {
     const dest = await resolvePostAuthDestination(supabase, user.id);

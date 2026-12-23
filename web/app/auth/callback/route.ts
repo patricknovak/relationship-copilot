@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withJoinIntent } from "@/lib/invite";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeAuthNextParam } from "@/lib/authConfirm";
@@ -66,7 +67,9 @@ export async function GET(request: Request) {
     );
   }
 
-  if (explicitNext) return NextResponse.redirect(`${origin}${explicitNext}`);
+  if (explicitNext) {
+    return NextResponse.redirect(`${origin}${withJoinIntent(explicitNext)}`);
+  }
 
   // No explicit destination: incomplete profile → onboarding; no partner yet
   // → invite step (/connections/new or existing solo invite). Explicit invite

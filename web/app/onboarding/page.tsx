@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { saveProfile } from "@/app/actions/profile";
@@ -14,6 +15,8 @@ type Intake = {
   values?: string;
   attachment?: { style?: string } | null;
 };
+
+export const metadata: Metadata = { title: "About you" };
 
 export default async function OnboardingPage({
   searchParams,
