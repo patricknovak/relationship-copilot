@@ -169,3 +169,14 @@ export const ACQUISITION = {
   inviteCta: "Invite your person",
   startCta: "Start free",
 } as const;
+
+// The longer first set once a pair has already revealed something together:
+// an extra for a free evening, no longer the way in. `{n}` is the real count.
+export function longerSetCopy(questionCount: number): { headline: string; body: string; cta: string } {
+  const n = Number.isFinite(questionCount) && questionCount > 0 ? `${questionCount} questions` : "A set of questions";
+  return {
+    headline: "Got more time? There's a longer set.",
+    body: `${n} to answer in one go, revealed together when you've both finished. It's optional: a new daily question comes either way.`,
+    cta: "Open the longer set",
+  };
+}

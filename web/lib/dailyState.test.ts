@@ -12,6 +12,10 @@ import {
   isValidTimeZone,
   todayIn,
   todayUtc,
+  connectionBadge,
+  formatMoment,
+  stillPrivateLine,
+  waitingDailies,
 } from "./dailyState";
 
 describe("dailyState", () => {
@@ -231,14 +235,91 @@ describe("shiftDate / formatDay / dailyHeading", () => {
 
 describe("catchUpCopy", () => {
   it("names the other person and counts", () => {
-    expect(catchUpCopy(1, "Sam").headline).toBe("Sam is waiting on your answer.");
-    expect(catchUpCopy(3, "Sam").headline).toBe("Sam is waiting on 3 of your answers.");
+    expect(catchUpCopy(1, "Sam").headline).toBe("Sam answered this one. Yours opens both.");
+    expect(catchUpCopy(3, "Sam").headline).toBe("Sam answered 3 you haven't yet.");
     expect(catchUpCopy(3, "Sam").body).toContain("What Sam wrote stays private");
   });
 
   it("falls back to they", () => {
-    expect(catchUpCopy(1, null).headline).toBe("They are waiting on your answer.");
-    expect(catchUpCopy(2, "  ").headline).toBe("They are waiting on 2 of your answers.");
+    expect(catchUpCopy(1, null).headline).toBe("They answered this one. Yours opens both.");
+    expect(catchUpCopy(2, "  ").headline).toBe("They answered 2 you haven't yet.");
     expect(catchUpCopy(2, "  ").body).toContain("What they wrote");
+  });
+});
+
+describe("catching up after a quiet week", () => {
+  const today = "2027-01-01";
+  const instances = Array.from({ length: 7 }, (_, i) => ({
+    id: `d${i}`,
+    scheduled_for: shiftDate(today, -(i + 1)),
+    status: "open",
+  }));
+  it("counts all of them, across the new year, and says when the list is shorter", () => {
+    const all = waitingDailies({
+      instances,
+      today,
+      answeredByMe: new Set(["d0"]),
+      answeredByThem: new Set(instances.map((i) => i.id)),
+    });
+    expect(all.map((i) => i.scheduled_for)[0]).toBe("2026-12-30");
+    expect(all).toHaveLength(6);
+    const copy = catchUpCopy(all.length, "Sam", 5);
+    expect(copy.headline).toBe("Sam answered 6 you haven't yet.");
+    expect(copy.body).toContain("latest 5");
+    expect(copy.body).toContain("no need to do them all");
+    expect(catchUpCopy(3, "Sam").body).not.toContain("latest");
+  });
+  it("tells the person who kept going where their answers are", () => {
+    expect(stillPrivateLine(0, "Alex")).toBeNull();
+    expect(stillPrivateLine(1, "Alex")).toMatch(/^One of your earlier answers is still private/);
+    expect(stillPrivateLine(7, null)).toMatch(/^7 of .* if your person answers/);
+  });
+});
+
+describe("connectionBadge", () => {
+  const base = {
+    joined: true,
+    daily: "answer" as const,
+    firstSet: "answer" as const,
+    onFirstSet: true,
+    waitingOnMe: 0,
+    hasRevealed: true,
+  };
+  it("does not keep a pair who answer daily on their first questions", () => {
+    expect(connectionBadge(base)?.label).toBe("Today's question");
+    expect(connectionBadge({ ...base, daily: "revealed" })?.label).toBe("Revealed today");
+    expect(connectionBadge({ ...base, daily: "waiting" })?.label).toBe("Waiting on them");
+  });
+  it("still leads with the first questions before any reveal", () => {
+    expect(connectionBadge({ ...base, hasRevealed: false })?.label).toBe("First questions");
+    expect(
+      connectionBadge({ ...base, hasRevealed: false, firstSet: "waiting" })?.label,
+    ).toBe("Today's question");
+  });
+  it("says your turn when an earlier answer of theirs is waiting, whatever today says", () => {
+    for (const daily of ["waiting", "revealed", "answer", "none"] as const) {
+      expect(
+        connectionBadge({ ...base, onFirstSet: false, daily, waitingOnMe: 1 })?.label,
+      ).toBe("Your turn");
+    }
+  });
+  it("offers today's question on a new day nobody has opened yet", () => {
+    expect(connectionBadge({ ...base, onFirstSet: false, daily: "none" })?.tone).toBe("action");
+  });
+  it("leaves an unjoined invite alone", () => {
+    expect(connectionBadge({ ...base, joined: false, hasRevealed: false })).toBeNull();
+    expect(
+      connectionBadge({ ...base, joined: false, hasRevealed: false, firstSet: "waiting" })?.label,
+    ).toBe("Answered · invite pending");
+  });
+});
+
+describe("formatMoment", () => {
+  it("files a New Year's Eve reveal under New Year's Eve", () => {
+    // 9pm on December 31 in Vancouver is already January 1 in UTC.
+    expect(formatMoment("2027-01-01T05:00:00Z", "America/Vancouver")).toBe("Dec 31, 2026");
+    expect(formatMoment("2026-12-31T13:00:00Z", "Australia/Sydney")).toBe("Jan 1, 2027");
+    expect(formatMoment("2027-01-01T05:00:00Z", null)).toBe("Jan 1, 2027");
+    expect(formatMoment("nope", null)).toBe("");
   });
 });

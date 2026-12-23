@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { electiveCta, openElectiveRun } from "./electives";
+import { electiveCta,
+  electivePill,
+  electiveState, openElectiveRun } from "./electives";
 
 describe("openElectiveRun", () => {
   const run = (id: string, template_id: string, status: string, created_at: string) => ({
@@ -40,5 +42,18 @@ describe("electiveCta", () => {
     expect(electiveCta("open")).toBe("Continue");
     expect(electiveCta("revealed")).toBe("Do it again");
     expect(electiveCta(undefined)).toBe("Start");
+  });
+});
+
+describe("electiveState", () => {
+  const open = { id: "r", status: "open" };
+  it("says whose turn an open run is", () => {
+    expect(electiveState(open, new Set(["r"]), new Set())).toBe("waiting");
+    expect(electiveState(open, new Set(), new Set(["r"]))).toBe("your_turn");
+    expect(electiveState(open, new Set(), new Set())).toBe("open");
+    expect(electiveState({ id: "r", status: "revealed" }, new Set(["r"]), new Set())).toBe("revealed");
+    expect(electivePill("waiting", "Alex").label).toBe("Waiting on Alex");
+    expect(electiveCta("your_turn")).toBe("Answer yours");
+    expect(electiveCta("waiting")).toBe("Review your answers");
   });
 });

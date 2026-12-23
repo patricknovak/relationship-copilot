@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { connectionLabel } from "@/lib/relationships";
+import { formatMoment } from "@/lib/dailyState";
 import type { PromptQuestion } from "@/lib/database.types";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import EmptyState from "@/components/ui/EmptyState";
@@ -36,7 +37,7 @@ export default async function HistoryPage({
 
   const { data: conn } = await supabase
     .from("connections")
-    .select("id, type")
+    .select("id, type, timezone")
     .eq("id", id)
     .maybeSingle();
   if (!conn) notFound();
@@ -104,11 +105,7 @@ export default async function HistoryPage({
                   <span className="font-medium">{KIND_LABEL[it.kind] ?? it.kind}</span>
                   {it.date && (
                     <time dateTime={it.date}>
-                      {new Date(it.date).toLocaleDateString(undefined, {
-                        year: "numeric",
-                        month: "short",
-                        day: "numeric",
-                      })}
+                      {formatMoment(it.date, conn.timezone)}
                     </time>
                   )}
                 </div>

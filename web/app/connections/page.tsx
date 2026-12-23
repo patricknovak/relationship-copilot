@@ -3,7 +3,15 @@ import Link from "next/link";
 import { signInVia } from "@/lib/signInCopy";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { connectionLabel } from "@/lib/relationships";
-import { dailyBadge, dailyState, firstSetBadge, todayIn, todayUtc } from "@/lib/dailyState";
+import {
+  CATCH_UP_WINDOW_DAYS,
+  connectionBadge,
+  dailyState,
+  shiftDate,
+  todayIn,
+  todayUtc,
+  waitingDailies,
+} from "@/lib/dailyState";
 import { fetchOthersHaveAnswered } from "@/lib/othersHaveAnswered";
 import { PREMIUM_MONTHLY_DISPLAY } from "@/lib/pricing";
 import { connectionsSummary } from "@/lib/connectionsSummary";
@@ -17,7 +25,7 @@ type ConnectionRow = {
   type: ConnectionType;
   status: string;
   them: string | null;
-  badge: ReturnType<typeof dailyBadge>;
+  badge: ReturnType<typeof connectionBadge>;
 };
 
 const BADGE_CLS: Record<NonNullable<ConnectionRow["badge"]>["tone"], string> = {
@@ -105,9 +113,7 @@ export default async function ConnectionsPage() {
 
   // The other person in each connection, by display name only.
   //
-  // The three groups of reads below (names, today's question, the first
-  // set) are independent, so each runs as its own async block and the page
-  // waits for them together. The merging that follows is unchanged.
+  // Independent of the question reads below, so they all run together.
   const themByConnection = new Map<string, string | null>();
   // Members rows exist only once someone has joined (accept_invite).
   const partnerJoined = new Set<string>();
@@ -133,119 +139,112 @@ export default async function ConnectionsPage() {
   }
   })();
 
-  // Today's daily state per joined connection (0042: the daily starts the
-  // day both people join, alongside the first set), so the list says whose
-  // turn it is. Reads go through RLS; the boolean RPC is the only way to
-  // learn the other person has answered before you have.
-  const badgeByConnection = new Map<string, ReturnType<typeof dailyBadge>>();
-  const activeIds = (connections ?? [])
-    .filter((c) => c.status === "active" || c.status === "onboarding")
-    .map((c) => c.id);
-  const dailiesP = (async () => {
-  if (activeIds.length && user) {
-    // Each connection has its own local "today"; fetch a three-day window
-    // and keep the instance matching that connection's date.
-    const utc = todayUtc();
-    const from = new Date(`${utc}T00:00:00Z`);
-    from.setUTCDate(from.getUTCDate() - 1);
-    const todayFor = new Map(
-      (connections ?? []).map((c) => [c.id, todayIn(c.timezone)] as const),
-    );
-    const { data: dailiesWindow } = await supabase
-      .from("prompt_instances")
-      .select("id, connection_id, status, scheduled_for")
-      .in("connection_id", activeIds)
-      .eq("kind", "daily")
-      .gte("scheduled_for", from.toISOString().slice(0, 10));
-    const dailies = (dailiesWindow ?? []).filter(
-      (d) => d.scheduled_for === todayFor.get(d.connection_id),
-    );
-    const dailyIds = (dailies ?? []).map((d) => d.id);
-    const { data: mine } = dailyIds.length
-      ? await supabase
-          .from("prompt_responses")
-          .select("instance_id")
-          .in("instance_id", dailyIds)
-          .eq("user_id", user.id)
-      : { data: [] as { instance_id: string }[] };
-    const answered = new Set((mine ?? []).map((r) => r.instance_id));
-    // One batch RPC for every daily that still needs the boolean-only signal
-    // (was N `others_have_answered` calls — one per connection).
-    const needOthers = (dailies ?? [])
-      .filter((d) => !answered.has(d.id) && d.status !== "revealed")
-      .map((d) => d.id);
-    const othersSet = await fetchOthersHaveAnswered(supabase, needOthers);
-    for (const d of dailies ?? []) {
-      const iAnswered = answered.has(d.id);
-      const theyAnswered =
-        d.status === "revealed" || othersSet.has(d.id);
-      badgeByConnection.set(
-        d.connection_id,
-        dailyBadge(
-          dailyState({
-            hasInstance: true,
-            status: d.status,
-            iAnswered,
-            theyAnswered,
-          }),
-        ),
-      );
-    }
-  }
-  })();
-
-  // The first set (pending / onboarding): whose turn it is, including an
-  // inviter who answered before their person joined. Same RLS reads and
-  // boolean-only signal as the dailies above.
+  // Whose turn it is in each connection. Reads go through RLS; the boolean
+  // RPC is the only way to learn the other person has answered before you
+  // have. Today's question, earlier ones they answered and you have not, and
+  // open activities all count: a list that only looked at today said
+  // "Waiting on them" to someone whose answer was the one being waited for.
+  const joinable = (connections ?? []).filter(
+    (c) => c.status === "active" || c.status === "onboarding",
+  );
+  const activeIds = joinable.map((c) => c.id);
+  const todayFor = new Map(joinable.map((c) => [c.id, todayIn(c.timezone)] as const));
   const firstSetIds = (connections ?? [])
     .filter((c) => c.status === "pending" || c.status === "onboarding")
     .map((c) => c.id);
-  const firstSetsP = (async () => {
-  if (!(firstSetIds.length && user)) return null;
-  {
-    const { data: firstSets } = await supabase
-      .from("prompt_instances")
-      .select("id, connection_id, status")
-      .in("connection_id", firstSetIds)
-      .eq("kind", "onboarding");
-    const setIds = (firstSets ?? []).map((i) => i.id);
-    const { data: mineFirst } = setIds.length
+
+  type Open = { id: string; connection_id: string; kind: string; status: string; scheduled_for: string | null };
+  const COLS = "id, connection_id, kind, status, scheduled_for";
+  const none = Promise.resolve({ data: [] as Open[] });
+  const [, dailiesRes, runsRes, firstRes, revealedRes] = await Promise.all([
+    namesP,
+    // From a day before the catch-up window, since "today" differs by zone.
+    activeIds.length
+      ? supabase
+          .from("prompt_instances")
+          .select(COLS)
+          .in("connection_id", activeIds)
+          .eq("kind", "daily")
+          .gte("scheduled_for", shiftDate(todayUtc(), -(CATCH_UP_WINDOW_DAYS + 1)))
+      : none,
+    activeIds.length
+      ? supabase
+          .from("prompt_instances")
+          .select(COLS)
+          .in("connection_id", activeIds)
+          .in("kind", ["quiz", "challenge"])
+          .eq("status", "open")
+      : none,
+    firstSetIds.length
+      ? supabase
+          .from("prompt_instances")
+          .select(COLS)
+          .in("connection_id", firstSetIds)
+          .eq("kind", "onboarding")
+      : none,
+    // Only asked for pairs whose long first set is still open.
+    firstSetIds.length
+      ? supabase
+          .from("prompt_instances")
+          .select("connection_id")
+          .in("connection_id", firstSetIds)
+          .eq("status", "revealed")
+      : Promise.resolve({ data: [] as { connection_id: string }[] }),
+  ]);
+  const dailies: Open[] = dailiesRes.data ?? [];
+  const runs: Open[] = runsRes.data ?? [];
+  const firstSets: Open[] = firstRes.data ?? [];
+  const revealedIn = new Set((revealedRes.data ?? []).map((r) => r.connection_id));
+
+  const openIds = [...dailies, ...runs, ...firstSets]
+    .filter((i) => i.status === "open")
+    .map((i) => i.id);
+  // My own answers to anything still open. Asked by connection rather than by
+  // a list of ids: a quiet month across several people is hundreds of ids,
+  // more than fits in one request address.
+  const { data: mine } =
+    openIds.length && user
       ? await supabase
           .from("prompt_responses")
-          .select("instance_id")
-          .in("instance_id", setIds)
+          .select("instance_id, prompt_instances!inner(connection_id, status)")
           .eq("user_id", user.id)
+          .in("prompt_instances.connection_id", [...new Set([...activeIds, ...firstSetIds])])
+          .eq("prompt_instances.status", "open")
       : { data: [] as { instance_id: string }[] };
-    const answeredFirst = new Set((mineFirst ?? []).map((r) => r.instance_id));
-    const othersFirst = await fetchOthersHaveAnswered(
-      supabase,
-      (firstSets ?? []).filter((i) => !answeredFirst.has(i.id) && i.status !== "revealed").map((i) => i.id),
+  const answeredByMe = new Set((mine ?? []).map((r) => r.instance_id));
+  const answeredByThem = await fetchOthersHaveAnswered(
+    supabase,
+    openIds.filter((x) => !answeredByMe.has(x)),
+  );
+  const stateOf = (i: Open | undefined) =>
+    dailyState({
+      hasInstance: !!i,
+      status: i?.status,
+      iAnswered: !!i && answeredByMe.has(i.id),
+      theyAnswered: !!i && (i.status === "revealed" || answeredByThem.has(i.id)),
+    });
+
+  const badgeByConnection = new Map<string, ConnectionRow["badge"]>();
+  for (const c of connections ?? []) {
+    if (c.status !== "active" && c.status !== "onboarding" && c.status !== "pending") continue;
+    const today = todayFor.get(c.id) ?? todayUtc();
+    const ours = dailies.filter((d) => d.connection_id === c.id);
+    const waitingOnMe =
+      waitingDailies({ instances: ours, today, answeredByMe, answeredByThem }).length +
+      runs.filter(
+        (r) => r.connection_id === c.id && !answeredByMe.has(r.id) && answeredByThem.has(r.id),
+      ).length;
+    badgeByConnection.set(
+      c.id,
+      connectionBadge({
+        joined: partnerJoined.has(c.id),
+        daily: stateOf(ours.find((d) => d.scheduled_for === today)),
+        firstSet: stateOf(firstSets.find((i) => i.connection_id === c.id)),
+        onFirstSet: c.status === "pending" || c.status === "onboarding",
+        waitingOnMe,
+        hasRevealed: revealedIn.has(c.id),
+      }),
     );
-    return { firstSets, answeredFirst, othersFirst };
-  }
-  })();
-  // The first-set badge reads who has joined (names) and must not hide a
-  // "your turn" from today's question (dailies), so it is merged after both.
-  const [, , firstSetReads] = await Promise.all([namesP, dailiesP, firstSetsP]);
-  if (firstSetReads) {
-    const { firstSets, answeredFirst, othersFirst } = firstSetReads;
-    const byConn = new Map((firstSets ?? []).map((i) => [i.connection_id, i] as const));
-    for (const connId of firstSetIds) {
-      const inst = byConn.get(connId);
-      const state = dailyState({
-        hasInstance: !!inst,
-        status: inst?.status,
-        iAnswered: !!inst && answeredFirst.has(inst.id),
-        theyAnswered: !!inst && (inst.status === "revealed" || othersFirst.has(inst.id)),
-      });
-      const badge = firstSetBadge(state, partnerJoined.has(connId));
-      // A "your turn" on today's question is never hidden by a quieter
-      // first-set badge.
-      const existing = badgeByConnection.get(connId);
-      if (badge && !(existing?.tone === "action" && badge.tone !== "action")) {
-        badgeByConnection.set(connId, badge);
-      }
-    }
   }
 
   const rows: ConnectionRow[] = (connections ?? []).map((c) => ({

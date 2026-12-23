@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { startElective } from "@/app/actions/prompts";
 import PendingButton from "@/components/PendingButton";
 import NoticeBanner from "@/components/NoticeBanner";
 import { Icon } from "@/components/ui/Icon";
 import EmptyState from "@/components/ui/EmptyState";
-import { electiveCta } from "@/lib/electives";
+import { electiveCta, electivePill, electiveState, type ElectiveState } from "@/lib/electives";
+import { situationalLast } from "@/lib/suggestion";
+import { fetchOthersHaveAnswered } from "@/lib/othersHaveAnswered";
 
 const KIND_LABEL: Record<string, string> = {
   quiz: "Quiz",
@@ -49,13 +51,48 @@ export default async function ExplorePage({
     .in("kind", ["quiz", "challenge"])
     .order("created_at", { ascending: false });
 
-  const quizzes = (templates ?? []).filter((t) => t.kind === "quiz");
-  const challenges = (templates ?? []).filter((t) => t.kind === "challenge");
+  // Whose turn it is on each open run: my own response rows under RLS, and
+  // the boolean-only signal for the other person, as on the hub.
+  const user = await getUser();
+  const openIds = (mine ?? []).filter((m) => m.status === "open").map((m) => m.id);
+  const [{ data: myRows }, { data: others }] = await Promise.all([
+    openIds.length && user
+      ? supabase
+          .from("prompt_responses")
+          .select("instance_id")
+          .in("instance_id", openIds)
+          .eq("user_id", user.id)
+      : Promise.resolve({ data: [] as { instance_id: string }[] }),
+    user
+      ? supabase
+          .from("connection_members")
+          .select("user_id")
+          .eq("connection_id", id)
+          .neq("user_id", user.id)
+      : Promise.resolve({ data: [] as { user_id: string }[] }),
+  ]);
+  const answeredByMe = new Set((myRows ?? []).map((r) => r.instance_id));
+  const [answeredByThem, { data: them }] = await Promise.all([
+    fetchOthersHaveAnswered(supabase, openIds.filter((x) => !answeredByMe.has(x))),
+    others?.[0]
+      ? supabase
+          .from("partner_profiles")
+          .select("display_name")
+          .eq("id", others[0].user_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const themName = them?.display_name?.trim() || null;
+  const stateOf = (m: { id: string; status: string }) =>
+    electiveState(m, answeredByMe, answeredByThem);
+
+  const quizzes = situationalLast((templates ?? []).filter((t) => t.kind === "quiz"));
+  const challenges = situationalLast((templates ?? []).filter((t) => t.kind === "challenge"));
   // Latest state per template so the list says what you've already done.
-  const stateByTemplate = new Map<string, "revealed" | "open">();
+  const stateByTemplate = new Map<string, ElectiveState>();
   for (const m of mine ?? []) {
     if (!m.template_id || stateByTemplate.has(m.template_id)) continue;
-    stateByTemplate.set(m.template_id, m.status === "revealed" ? "revealed" : "open");
+    stateByTemplate.set(m.template_id, stateOf(m));
   }
 
   return (
@@ -91,8 +128,8 @@ export default async function ExplorePage({
         </div>
       )}
 
-      <Group title="Challenges" items={challenges} connectionId={id} state={stateByTemplate} />
-      <Group title="Quizzes" items={quizzes} connectionId={id} state={stateByTemplate} />
+      <Group title="Challenges" items={challenges} connectionId={id} state={stateByTemplate} them={themName} />
+      <Group title="Quizzes" items={quizzes} connectionId={id} state={stateByTemplate} them={themName} />
 
       {mine && mine.length > 0 && (
         <section className="mt-12">
@@ -116,8 +153,8 @@ export default async function ExplorePage({
                       {KIND_LABEL[m.kind] ?? m.kind}
                     </span>
                   </span>
-                  <span className={m.status === "revealed" ? "pill-done" : "pill-quiet"}>
-                    {m.status === "revealed" ? "Revealed" : "In progress"}
+                  <span className={electivePill(stateOf(m), themName).cls}>
+                    {electivePill(stateOf(m), themName).label}
                   </span>
                 </Link>
               </li>
@@ -134,11 +171,13 @@ function Group({
   items,
   connectionId,
   state,
+  them,
 }: {
   title: string;
   items: { id: string; title: string | null; description: string | null }[];
   connectionId: string;
-  state: Map<string, "revealed" | "open">;
+  state: Map<string, ElectiveState>;
+  them: string | null;
 }) {
   if (items.length === 0) return null;
   return (
@@ -156,7 +195,9 @@ function Group({
               <div className="flex items-start justify-between gap-2">
                 <p className="font-display text-lg leading-snug text-ink">{t.title}</p>
                 {st === "revealed" && <span className="pill-done">Done</span>}
-                {st === "open" && <span className="pill-quiet">In progress</span>}
+                {st && st !== "revealed" && (
+                  <span className={electivePill(st, them).cls}>{electivePill(st, them).label}</span>
+                )}
               </div>
               {t.description && (
                 <p className="mt-1.5 flex-1 text-sm leading-relaxed text-ink-soft">
@@ -165,8 +206,8 @@ function Group({
               )}
               <form action={start} className="mt-4">
                 <PendingButton
-                  className={st ? "btn-secondary btn-sm" : "btn-primary btn-sm"}
-                  pendingLabel={st === "open" ? "Opening…" : "Starting…"}
+                  className={st && st !== "your_turn" ? "btn-secondary btn-sm" : "btn-primary btn-sm"}
+                  pendingLabel={st && st !== "revealed" ? "Opening…" : "Starting…"}
                 >
                   {electiveCta(st)}
                   <Icon name="arrow-right" className="h-3.5 w-3.5" />

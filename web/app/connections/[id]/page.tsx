@@ -18,7 +18,9 @@ import PendingButton from "@/components/PendingButton";
 import NoticeBanner from "@/components/NoticeBanner";
 import NudgePerson from "@/components/NudgePerson";
 import AddReminder from "@/components/AddReminder";
-import { setDisplayName } from "@/app/actions/profile";
+import { setDisplayName, turnOnDailyReminder } from "@/app/actions/profile";
+import { emailReady } from "@/lib/notify";
+import { parseNotificationPrefs } from "@/lib/notifications";
 import { suggestedFirstName } from "@/lib/profileName";
 import {
   ANSWER_FIRST,
@@ -26,6 +28,7 @@ import {
   BOTH_JOINED,
   bothJoinedBody,
   EMPTY_STATE,
+  longerSetCopy,
   WAITING_ON_THEM,
   WAITING_ON_YOU,
 } from "@/lib/firstRevealCopy";
@@ -39,7 +42,9 @@ import {
   dailyState,
   formatDay,
   shiftDate,
+  stillPrivateLine,
   todayIn,
+  waitingDailies,
 } from "@/lib/dailyState";
 import { fetchOthersHaveAnswered } from "@/lib/othersHaveAnswered";
 import TimezoneSync from "@/components/TimezoneSync";
@@ -110,6 +115,14 @@ const NOTICES: Record<
     text: "Links can't go in the note. The invite already carries the only link they need.",
   },
   "note-failed": { tone: "error", text: "Couldn't save the note just now. Try again in a moment." },
+  "daily-on": {
+    tone: "success",
+    text: "Done. We'll email you when a new question is ready. You can change this any time in Account.",
+  },
+  "daily-failed": {
+    tone: "error",
+    text: "Couldn't save that just now. Try again in a moment, or change it in Account.",
+  },
   "goal-empty": { tone: "info", text: "Write the goal first, then add it." },
   "goal-full": {
     tone: "info",
@@ -166,7 +179,7 @@ export default async function ConnectionPage({
     // Used to personalize the outgoing invite message ("Sam invited you…")
     // and to nudge name-less users (email invitees who skipped onboarding).
     user
-      ? supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+      ? supabase.from("profiles").select("display_name, preferences").eq("id", user.id).maybeSingle()
       : Promise.resolve({ data: null }),
     supabase
       .from("prompt_instances")
@@ -207,6 +220,18 @@ export default async function ConnectionPage({
   // can be one answer each instead of the whole first set.
   const dailyOpen =
     joinedCount >= 2 && (conn.status === "active" || conn.status === "onboarding");
+
+  // Has this pair revealed anything yet? Asked of the whole history, not of
+  // the current streak, so a missed week doesn't turn them back into
+  // beginners.
+  const hasRevealed = (dailies ?? []).length > 0 || onboardingRow?.status === "revealed";
+  // The rest of the space (activities, the shared list, looking back) opens
+  // with the first reveal of anything. The status only becomes "active" when
+  // both have finished the long first set, and a pair who answer one question
+  // a day may never sit down to that.
+  const toolsOpen =
+    joinedCount >= 2 &&
+    (conn.status === "active" || (conn.status === "onboarding" && hasRevealed));
 
   // The other person's name for the heading and the daily card. Read through
   // the partner_profiles view, which exposes only display fields of people
@@ -343,7 +368,8 @@ export default async function ConnectionPage({
   // my own response rows under RLS, and the boolean-only "they answered"
   // signal, so nothing here sees their words early.
   type CatchUp = { id: string; text: string; day: string };
-  const catchUpP = (async (): Promise<CatchUp[]> => {
+  type Earlier = { waiting: CatchUp[]; total: number; stillPrivate: number };
+  const catchUpP = (async (): Promise<Earlier> => {
   if (dailyOpen && user) {
     const { data: openPast } = await supabase
       .from("prompt_instances")
@@ -366,28 +392,28 @@ export default async function ConnectionPage({
         supabase,
         pastIds.filter((pid) => !answeredByMe.has(pid)),
       );
-      return catchUpDailies({
-        instances: openPast ?? [],
-        today: localToday,
-        answeredByMe,
-        answeredByThem,
-      }).map((i) => ({
-        id: i.id,
-        text: Array.isArray(i.questions)
-          ? ((i.questions as PromptQuestion[])[0]?.text ?? "")
-          : "",
-        day: formatDay(i.scheduled_for!),
-      }));
+      const window = { instances: openPast ?? [], today: localToday, answeredByMe, answeredByThem };
+      return {
+        waiting: catchUpDailies(window).map((i) => ({
+          id: i.id,
+          text: Array.isArray(i.questions)
+            ? ((i.questions as PromptQuestion[])[0]?.text ?? "")
+            : "",
+          day: formatDay(i.scheduled_for!),
+        })),
+        total: waitingDailies(window).length,
+        stillPrivate: answeredByMe.size,
+      };
     }
   }
-  return [];
+  return { waiting: [], total: 0, stillPrivate: 0 };
   })();
   // One suggested quiz or challenge the pair hasn't started, rotating
   // weekly so the hub keeps offering something new without nagging.
   type Suggestion = { id: string; kind: string; title: string; description: string | null };
   const electivesP = (async (): Promise<{ suggestion: Suggestion | null; waitingRuns: CatchUp[] }> => {
   const waitingRuns: CatchUp[] = [];
-  if (conn.status === "active" && joinedCount >= 2) {
+  if (toolsOpen) {
     const [{ data: electives }, { data: started }] = await Promise.all([
       supabase
         .from("prompt_templates")
@@ -491,7 +517,9 @@ export default async function ConnectionPage({
   const { instance, myResponse, othersAnsweredOnboarding } = firstSet;
   const { suggestion } = electivesResult;
   // Earlier days first, then quizzes and challenges, as before.
-  const catchUp = [...dailyCatchUp, ...electivesResult.waitingRuns];
+  const catchUp = [...dailyCatchUp.waiting, ...electivesResult.waitingRuns];
+  const catchUpTotal = dailyCatchUp.total + electivesResult.waitingRuns.length;
+  const stillPrivate = stillPrivateLine(dailyCatchUp.stillPrivate, themName);
 
   const inviteNote = joinedCount < 2 ? (noteRow?.note ?? null) : null;
 
@@ -499,7 +527,7 @@ export default async function ConnectionPage({
     ? (instance.questions as PromptQuestion[]).length
     : 0;
 
-  const catchUpText = catchUp.length ? catchUpCopy(catchUp.length, themName) : null;
+  const catchUpText = catchUp.length ? catchUpCopy(catchUpTotal, themName, catchUp.length) : null;
 
   const begin = startOnboarding.bind(null, id);
   const leave = leaveConnection.bind(null, id);
@@ -532,9 +560,20 @@ export default async function ConnectionPage({
   }
 
   const todayCopy = today ? dailyCardCopy(today.state, themName) : null;
-  // After the pair's first reveal of anything, phones get one install card.
-  const hasRevealed =
-    instance?.status === "revealed" || streak > 0 || today?.state === "revealed";
+  // The daily email is off unless asked for, and most people never find the
+  // switch, so once today's question is done nothing would tell them about
+  // tomorrow's. Offered here once they've seen a reveal; gone once it is on.
+  const offerDailyEmail =
+    today?.state === "revealed" &&
+    emailReady() &&
+    !!me &&
+    !parseNotificationPrefs(me.preferences).daily_ready;
+  // An unfinished long set steps back once the pair has a reveal behind them,
+  // unless one of them has already answered it.
+  const longerSet =
+    hasRevealed && !!instance && instance.status !== "revealed" && !myResponse && !othersAnsweredOnboarding
+      ? longerSetCopy(questionCount)
+      : null;
   const todayIsAction = today?.state === "your_turn" || today?.state === "answer";
 
   const todaySection = dailyOpen ? (
@@ -563,7 +602,7 @@ export default async function ConnectionPage({
           )}
           <h2 className="mt-3 text-base font-sans font-semibold tracking-normal">{todayCopy.headline}</h2>
           <p className="mt-1 text-sm text-ink-soft">{todayCopy.body}</p>
-          {conn.status === "onboarding" && today.state !== "revealed" && (
+          {conn.status === "onboarding" && !hasRevealed && today.state !== "revealed" && (
             <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-faint">
               <Icon name="sparkles" className="h-3.5 w-3.5" />
               One question, one reveal. Your first set stays open alongside it.
@@ -589,12 +628,28 @@ export default async function ConnectionPage({
               />
             )}
           </div>
+          {offerDailyEmail && (
+            <form
+              action={turnOnDailyReminder.bind(null, id)}
+              className="mt-4 border-t border-surface-line pt-3"
+            >
+              <PendingButton className="link py-1 text-left text-sm" pendingLabel="Saving…">
+                Email me when a new question is ready
+              </PendingButton>
+            </form>
+          )}
+          {stillPrivate && (
+            <p className="mt-3 flex items-start gap-1.5 text-xs text-ink-faint">
+              <Icon name="lock" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {stillPrivate}
+            </p>
+          )}
         </section>
       )}
       {catchUpText && (
         <section id="catch-up" className="card mt-4 scroll-mt-24">
           <div className="flex items-center justify-between gap-3">
-            <p className="eyebrow">Waiting on you</p>
+            <p className="eyebrow">Catch up if you like</p>
             <span className="pill-action">Your turn</span>
           </div>
           <h2 className="mt-3 text-base font-sans font-semibold tracking-normal">
@@ -668,7 +723,7 @@ export default async function ConnectionPage({
           <h1 className="mt-1 truncate text-display-md">
             {themName ?? (joinedCount >= 2 ? "Your person" : connectionLabel(conn.type))}
           </h1>
-          {streak > 0 && (
+          {streak > 0 && conn.status !== "archived" && (
             <p className="pill-warm mt-2">
               <Icon name="flame" className="h-3.5 w-3.5" />
               {streak}-day streak
@@ -922,7 +977,7 @@ export default async function ConnectionPage({
 
       {/* Both joined — first shared set / mutual-reveal activation */}
       {joinedCount >= 2 && conn.status !== "archived" && (
-        <section className={`mt-6 ${instance && instance.status !== "revealed" ? "card-hero" : "card"}`}>
+        <section className={`mt-6 ${instance && instance.status !== "revealed" && !longerSet ? "card-hero" : "card"}`}>
           {!instance ? (
             <>
               {/* Fallback if ensureOnboardingInstance failed at join time */}
@@ -993,6 +1048,18 @@ export default async function ConnectionPage({
                 <Icon name="arrow-right" className="h-4 w-4" />
               </Link>
             </>
+          ) : longerSet ? (
+            <>
+              <h2 className="text-lg">{longerSet.headline}</h2>
+              <p className="mt-1 text-sm text-ink-soft">{longerSet.body}</p>
+              <Link
+                href={`/connections/${id}/onboarding`}
+                className="btn-secondary btn-sm mt-3 inline-flex"
+              >
+                {longerSet.cta}
+                <Icon name="arrow-right" className="h-3.5 w-3.5" />
+              </Link>
+            </>
           ) : (
             <>
               <p className="eyebrow">Your first questions</p>
@@ -1029,8 +1096,8 @@ export default async function ConnectionPage({
       )}
 
       {/* Secondary tools: a two-up grid on wider screens. */}
-      {conn.status === "active" && (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      {toolsOpen && (
+        <div className={`mt-6 grid gap-4 ${conn.status === "active" ? "sm:grid-cols-2" : ""}`}>
           {/* Quizzes & challenges */}
           <section className="card flex flex-col">
             <div className="flex items-center gap-2.5">
@@ -1070,7 +1137,8 @@ export default async function ConnectionPage({
             </Link>
           </section>
 
-          {/* Relationship Blueprint (AI; premium) */}
+          {/* Relationship Blueprint (AI; premium): built on the first set */}
+          {conn.status === "active" && (
           <section className="card flex flex-col">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">
@@ -1093,18 +1161,20 @@ export default async function ConnectionPage({
               <Icon name="arrow-right" className="h-3.5 w-3.5" />
             </Link>
           </section>
+          )}
         </div>
       )}
 
       {/* Shared goals — both-edit, visible immediately */}
-      {conn.status === "active" && (
+      {toolsOpen && (
         <SharedGoals connectionId={id} themName={themName} />
       )}
 
       {/* Looking back — free retrospectives once there's history */}
-      {conn.status === "active" && <LookingBack connectionId={id} />}
+      {toolsOpen && <LookingBack connectionId={id} />}
 
-      {conn.status === "active" && (
+      {/* Stays after someone leaves: what was revealed is still both of yours. */}
+      {(toolsOpen || hasRevealed) && (
         <Link
           href={`/connections/${id}/history`}
           className="card card-hover mt-6 flex items-center gap-3 !p-4"

@@ -90,7 +90,7 @@ export function dailyCardCopy(
     case "revealed":
       return {
         headline: "You both answered.",
-        body: "See today's answers side by side and talk about it.",
+        body: "See today's answers side by side and talk about it. The next question opens tomorrow.",
         cta: "See the reveal",
       };
     case "answer":
@@ -174,6 +174,18 @@ export function catchUpDailies<
   answeredByThem: ReadonlySet<string>;
   limit?: number;
 }): T[] {
+  return waitingDailies(input).slice(0, input.limit ?? CATCH_UP_LIMIT);
+}
+
+/** Every one of them, for an honest count. Newest first. */
+export function waitingDailies<
+  T extends { id: string; scheduled_for: string | null; status?: string | null },
+>(input: {
+  instances: T[];
+  today: string;
+  answeredByMe: ReadonlySet<string>;
+  answeredByThem: ReadonlySet<string>;
+}): T[] {
   return input.instances
     .filter(
       (i) =>
@@ -183,8 +195,7 @@ export function catchUpDailies<
         !input.answeredByMe.has(i.id) &&
         input.answeredByThem.has(i.id),
     )
-    .sort((a, b) => (a.scheduled_for! < b.scheduled_for! ? 1 : -1))
-    .slice(0, input.limit ?? CATCH_UP_LIMIT);
+    .sort((a, b) => (a.scheduled_for! < b.scheduled_for! ? 1 : -1));
 }
 
 /** "November 19" for a YYYY-MM-DD calendar date, independent of server zone. */
@@ -195,6 +206,22 @@ export function formatDay(dateStr: string): string {
     month: "long",
     day: "numeric",
     timeZone: "UTC",
+  });
+}
+
+/**
+ * The calendar day of a moment in the pair's own zone, "Dec 31, 2026". A
+ * reveal on New Year's Eve must not be filed under New Year's Day because
+ * the server runs on UTC.
+ */
+export function formatMoment(iso: string, tz: string | null | undefined): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: isValidTimeZone(tz) ? tz : "UTC",
   });
 }
 
@@ -214,19 +241,76 @@ export function dailyHeading(
 /**
  * Copy for the hub's catch-up card: earlier daily questions, quizzes and
  * challenges the other person has answered. `them` is a first name or null.
+ * `total` counts all of them, `shown` how many the card lists. Someone back
+ * after a quiet week should read an invitation, not a debt.
  */
 export function catchUpCopy(
-  count: number,
+  total: number,
   them: string | null,
+  shown: number = total,
 ): { headline: string; body: string } {
   const Who = them?.trim() || "They";
   const who = them?.trim() || "they";
-  const verb = them?.trim() ? "is" : "are";
+  const sealed = `What ${who} wrote stays private until you answer too.`;
+  if (total === 1) {
+    return {
+      headline: `${Who} answered this one. Yours opens both.`,
+      body: `${sealed} It reveals as soon as you do.`,
+    };
+  }
   return {
-    headline:
-      count === 1
-        ? `${Who} ${verb} waiting on your answer.`
-        : `${Who} ${verb} waiting on ${count} of your answers.`,
-    body: `What ${who} wrote stays private until you answer too. Each one reveals as soon as you do.`,
+    headline: `${Who} answered ${total} you haven't yet.`,
+    body: `${sealed} Pick any that appeal; there's no need to do them all.${
+      shown < total ? ` Here are the latest ${shown}.` : ""
+    }`,
   };
+}
+
+/**
+ * One line for the person who kept answering: earlier answers of theirs that
+ * have not revealed. Without it those answers seem to have vanished. Null
+ * when there are none.
+ */
+export function stillPrivateLine(count: number, them: string | null): string | null {
+  if (count < 1) return null;
+  const who = them?.trim() || "your person";
+  return count === 1
+    ? `One of your earlier answers is still private. It opens if ${who} answers that question too, so there's nothing for you to do.`
+    : `${count} of your earlier answers are still private. Each opens if ${who} answers that question too, so there's nothing for you to do.`;
+}
+
+type Badge = NonNullable<ReturnType<typeof dailyBadge>>;
+
+/**
+ * The one badge a connection gets on the list. Whatever the other person has
+ * already answered comes first, including earlier days and activities; then
+ * today's question. The longer first set leads only until the pair has
+ * revealed something: after that it is an extra, and must not label a pair
+ * who answer daily as still on their "First questions".
+ */
+export function connectionBadge(input: {
+  /** Both people have joined and the connection is live. */
+  joined: boolean;
+  /** "none" when today's question has not been created yet. */
+  daily: DailyState;
+  firstSet: DailyState;
+  /** The first set belongs to this status (pending or onboarding). */
+  onFirstSet: boolean;
+  /** Earlier questions or activities they answered and you have not. */
+  waitingOnMe: number;
+  hasRevealed: boolean;
+}): Badge | null {
+  const { joined, daily, firstSet, onFirstSet, waitingOnMe, hasRevealed } = input;
+  const first = onFirstSet ? firstSetBadge(firstSet, joined) : null;
+  if (!joined) return first;
+  if (daily === "your_turn" || waitingOnMe > 0 || (onFirstSet && firstSet === "your_turn")) {
+    return dailyBadge("your_turn");
+  }
+  if (first && !hasRevealed) {
+    const today = dailyBadge(daily);
+    return today?.tone === "action" && first.tone !== "action" ? today : first;
+  }
+  // Opening the connection creates today's question, so "none" means it is
+  // there to answer, not that there is nothing new.
+  return dailyBadge(daily === "none" ? "answer" : daily);
 }
