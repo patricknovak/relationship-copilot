@@ -41,7 +41,7 @@ test("an account that already has a younger birthday can still edit its profile"
   const a = await signedInPage(browser, alex.email, "/onboarding?next=/account");
   await a.getByLabel("Your name").fill("Lex");
   await a.getByRole("button", { name: "Save and continue" }).click();
-  await a.waitForURL(/\/account/);
+  await a.waitForURL((url) => url.pathname === "/account"); // not ?next=/account
   const { data } = await admin
     .from("profiles")
     .select("display_name, birthday")
