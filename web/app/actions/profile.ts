@@ -7,6 +7,7 @@ import { safeNextPath } from "@/lib/redirect";
 import { ATTACHMENT_ITEMS, scoreAttachment } from "@/lib/attachment";
 import type { Json } from "@/lib/database.types";
 import { withNotificationPrefs } from "@/lib/notifications";
+import { isUnderMinimumAge } from "@/lib/minimumAge";
 
 export async function saveProfile(formData: FormData) {
   const supabase = await createClient();
@@ -50,6 +51,23 @@ export async function saveProfile(formData: FormData) {
     }
   }
 
+  const { data: existing, error: readError } = await supabase
+    .from("profiles")
+    .select("birthday, intake")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (readError) backWithError("save");
+
+  // The minimum age from our Terms. A birthday saved before this check was
+  // here never stops its owner editing the rest of their profile.
+  if (
+    birthdayRaw &&
+    birthdayRaw !== existing?.birthday &&
+    isUnderMinimumAge(birthdayRaw)
+  ) {
+    backWithError("age");
+  }
+
   // Attachment reflection is optional: only score it when every item was
   // actively answered — an untouched form must not produce a "Secure" label.
   const answers: Record<string, number> = {};
@@ -60,11 +78,6 @@ export async function saveProfile(formData: FormData) {
   // Skipping the reflection on a later edit must not erase an earlier result
   // (the form can't pre-fill radios from a stored score), so fall back to
   // whatever is already saved.
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select("intake")
-    .eq("id", user.id)
-    .maybeSingle();
   const prior = (existing?.intake ?? {}) as { attachment?: unknown };
   const attachment =
     Object.keys(answers).length === ATTACHMENT_ITEMS.length
