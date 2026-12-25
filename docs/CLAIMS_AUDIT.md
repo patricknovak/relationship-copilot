@@ -36,5 +36,5 @@ soften copy only where a claim cannot be true yet.
 | Premium (AI Blueprint, digests) for sale | Pricing | **true when AI is on** | With `XAI_NO_TRAINING_DPA` unset, pricing shows "Opening soon" and `createCheckout` refuses |
 | Deeper premium library reads | Pricing, library footer | **true after 0044** | SQL test 25 fails if any Premium read is under 3,000 characters |
 | Daily question every day | Home, /for pages | **true from the day both join** (0042) | Previously only after the first 20 were revealed |
-| "They sign in with Google" | Hub, invite card, library, /for, /questions, invite page | **derived** | `lib/signInCopy.ts` follows `NEXT_PUBLIC_AUTH_PROVIDERS` |
+| "They sign in with Google or email" | Hub, invite card, library, /for, /questions, invite page | **derived** | `lib/signInCopy.ts` follows `NEXT_PUBLIC_AUTH_PROVIDERS` |
 | Notifications by email and on your devices | Account | **derived** | `NotificationPrefs` names only the channels that can send (`notificationChannels()`) |

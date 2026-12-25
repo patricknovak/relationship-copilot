@@ -46,7 +46,6 @@ export default async function NewConnectionPage({
   const preview = Array.isArray(pack?.questions)
     ? (pack.questions as PromptQuestion[]).slice(0, 3).map((q) => q.text)
     : [];
-  const packSize = Array.isArray(pack?.questions) ? pack.questions.length : 0;
   return (
     <div className="page-narrow has-tabbar">
       <Link href="/connections" className="back-link mb-3">
@@ -146,7 +145,7 @@ export default async function NewConnectionPage({
       {preview.length > 0 && (
         <section className="card-tint mt-8">
           <p className="eyebrow">
-            Your first {packSize} questions · {CONNECTION_TYPES.find((t) => t.value === preselected)?.label}
+            Questions like these · {CONNECTION_TYPES.find((t) => t.value === preselected)?.label}
           </p>
           <ol className="mt-3 space-y-3">
             {preview.map((q, i) => (
@@ -157,7 +156,7 @@ export default async function NewConnectionPage({
                 <span className="font-display text-base leading-snug text-ink">&ldquo;{q}&rdquo;</span>
               </li>
             ))}
-            <li className="pl-9 text-sm text-ink-soft">…and {Math.max(0, packSize - preview.length)} more, once you both join.</li>
+            <li className="pl-9 text-sm text-ink-soft">You each start with just one.</li>
           </ol>
           <p className="mt-4 text-xs text-ink-faint">
             Previewing another type?{" "}

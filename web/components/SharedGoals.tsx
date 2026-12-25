@@ -22,7 +22,7 @@ export default async function SharedGoals({
 
   const open = (goals ?? []).filter((g) => !g.done_at);
   const done = (goals ?? []).filter((g) => g.done_at);
-  const who = themName?.trim() || "they";
+  const who = themName?.trim() || "them";
 
   return (
     <section id="goals" className="card mt-6 scroll-mt-24">

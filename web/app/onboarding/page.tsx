@@ -5,6 +5,7 @@ import { saveProfile } from "@/app/actions/profile";
 import { safeNextPath } from "@/lib/redirect";
 import { ATTACHMENT_ITEMS } from "@/lib/attachment";
 import { ZODIAC_DISCLAIMER } from "@/lib/zodiac";
+import { latestAllowedBirthday, MINIMUM_AGE } from "@/lib/minimumAge";
 import PendingButton from "@/components/PendingButton";
 import NoticeBanner from "@/components/NoticeBanner";
 import { suggestedFirstName } from "@/lib/profileName";
@@ -35,6 +36,9 @@ export default async function OnboardingPage({
     .maybeSingle();
   const intake = (profile?.intake ?? {}) as Intake;
   const isFirstRun = !profile?.display_name;
+  // A birthday saved before the age check was here must still submit, or the
+  // browser would block every other edit to this profile.
+  const latestBirthday = [latestAllowedBirthday(), profile?.birthday ?? ""].sort().pop();
 
   return (
     <div className="page-narrow has-tabbar">
@@ -54,6 +58,8 @@ export default async function OnboardingPage({
             ? "Please tell us your name — it's how your person sees you."
             : error === "birthday"
               ? "That birthday doesn't look right — it needs to be a real date in the past."
+              : error === "age"
+              ? `Relationship Copilot is for people ${MINIMUM_AGE} and older, so we can't save that birthday. If the date was a slip, you can correct it below.`
               : error
               ? "Couldn't save just now — your entries below are untouched, try again."
               : null
@@ -86,7 +92,7 @@ export default async function OnboardingPage({
             edits it is open. Collapsed fields still submit (empty), exactly
             as before, so saveProfile is unchanged. */}
         <details
-          open={!isFirstRun}
+          open={!isFirstRun || error === "birthday" || error === "age"}
           className="group space-y-5 [&>summary::-webkit-details-marker]:hidden"
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl border border-dashed border-surface-line px-4 py-3 text-sm font-medium text-ink-soft transition hover:border-brand-300 hover:text-ink group-open:hidden">
@@ -102,11 +108,14 @@ export default async function OnboardingPage({
             id="birthday"
             name="birthday"
             type="date"
-            max={new Date().toISOString().slice(0, 10)}
+            max={latestBirthday}
+            aria-describedby="birthday-hint"
             defaultValue={profile?.birthday ?? ""}
             className="input mt-1.5 !w-auto"
           />
-          <p className="mt-1 text-xs text-ink-faint">{ZODIAC_DISCLAIMER}</p>
+          <p id="birthday-hint" className="mt-1 text-xs text-ink-faint">
+            {ZODIAC_DISCLAIMER} You need to be {MINIMUM_AGE} or older to use Relationship Copilot.
+          </p>
         </div>
         </div>
 
