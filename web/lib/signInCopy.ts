@@ -16,16 +16,18 @@ function list(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-/** "Google", "Google or Apple", or "a secure email link" when no provider. */
+// /login always offers an email link too, under the provider buttons. Leaving
+// it out told anyone without a Google account that they could not join.
+/** "Google or email", "Google, Apple or email", or "a secure email link" when no provider. */
 export function signInVia(raw: string | null | undefined = process.env.NEXT_PUBLIC_AUTH_PROVIDERS): string {
   const providers = parseAuthProviders(raw);
-  return providers.length ? list(providers.map((p) => NAMES[p])) : "a secure email link";
+  return providers.length ? list([...providers.map((p) => NAMES[p]), "email"]) : "a secure email link";
 }
 
 /** The reassurance line under a join button. */
 export function continueLine(raw: string | null | undefined = process.env.NEXT_PUBLIC_AUTH_PROVIDERS): string {
   const providers = parseAuthProviders(raw);
   return providers.length
-    ? `Continue with ${list(providers.map((p) => NAMES[p]))} — no password to invent.`
+    ? `Continue with ${list([...providers.map((p) => NAMES[p]), "email"])} — no password to invent.`
     : "Sign in with a secure email link — no password to invent.";
 }
