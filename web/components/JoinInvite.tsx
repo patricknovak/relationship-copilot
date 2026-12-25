@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { acceptInvite } from "@/app/actions/connections";
 import { switchAccountForInvite } from "@/app/actions/auth";
 import { forgetPushOnThisDevice } from "@/components/pushDevice";
+import { forgetDraftsOnThisDevice } from "@/lib/drafts";
 import PendingButton from "@/components/PendingButton";
 import { Icon } from "@/components/ui/Icon";
 
@@ -47,7 +48,10 @@ export function SwitchAccount({ code, label }: { code: string; label: string }) 
   return (
     <form
       action={switchAccountForInvite.bind(null, code)}
-      onSubmit={() => void forgetPushOnThisDevice()}
+      onSubmit={() => {
+        forgetDraftsOnThisDevice();
+        void forgetPushOnThisDevice();
+      }}
       className="mt-3"
     >
       <PendingButton className="btn-ghost btn-sm max-w-full" pendingLabel="Signing out…">

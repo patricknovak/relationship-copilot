@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { deleteAccount } from "@/app/actions/account";
+import { forgetDraftsOnThisDevice } from "@/lib/drafts";
 
 // Danger-zone control: deletion is irreversible, so it's gated behind an
 // explicit typed confirmation (also re-checked server-side).
@@ -23,7 +24,11 @@ export default function DeleteAccount() {
       }
     } catch (e) {
       // Next.js redirect() throws by design — let it through.
-      if (e && typeof e === "object" && "digest" in e) throw e;
+      if (e && typeof e === "object" && "digest" in e) {
+        // The account is gone, so its unsent answers go from this device too.
+        if (String(e.digest).startsWith("NEXT_REDIRECT")) forgetDraftsOnThisDevice();
+        throw e;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setBusy(false);
     }

@@ -233,6 +233,19 @@ export interface Database {
         };
         Relationships: [];
       };
+      insight_review_labels: {
+        Row: {
+          insight_id: string;
+          categories: Json;
+          created_at: string;
+        };
+        Insert: {
+          insight_id: string;
+          categories: Json;
+        };
+        Update: never;
+        Relationships: [];
+      };
       safety_events: {
         Row: {
           id: string;

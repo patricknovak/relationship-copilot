@@ -106,7 +106,10 @@ export async function GET() {
     .select("instance_id, target_user_id, question_id, emoji, created_at")
     .eq("user_id", user.id);
 
-  const { data: safetyEvents, error: safetyEventsError } = await supabase
+  // Records about both people's words are readable by the server only (0053).
+  // The export still lists them, as a date and nothing more
+  // (exportSafetyEvents), so read with the service role, own rows only.
+  const { data: safetyEvents, error: safetyEventsError } = await createAdminClient()
     .from("safety_events")
     .select("*")
     .eq("user_id", user.id);
