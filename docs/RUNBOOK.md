@@ -82,7 +82,7 @@ Worker secrets are set with `npx wrangler secret put NAME --name relationship-co
 | A new pair joined and nobody has answered | `turn-reminder` `cron_tick` → `first` | Working as intended (migration 0050): the next day each person gets one "your first question is ready" email (the inviter's "they joined" email counts as theirs), then one reminder at least three days later, then nothing. Any answer from either person ends it. Pairs that have been complete for more than two weeks are left alone. `"status":"unavailable"`: 0050 is not applied, so nothing is sent. |
 | An inviter's person hasn't joined | `turn-reminder` `cron_tick` → `invite` | Working as intended (migration 0051): one "your invite is still open" email to the inviter, once per connection, 48 to 84 hours after the current link was made and only while it works, then nothing. Older invites are never mailed, including on the first run. It follows the "your turn" preference and waits a day after any other notification. `"status":"unavailable"`: 0051 is not applied, so nothing is sent. |
 | No daily question | Workers Logs for `/api/cron/daily-reminder` | Today's question is also created when either person opens the connection. |
-| Safety | `safety_events` (metadata only) | Review new rows weekly. Never contact a user about one, and never tell the other person. |
+| Safety | `safety_events` (metadata only; labels from reflections made before 2026-12-22 are in `insight_review_labels`, 0053) | Review new rows weekly. Never contact a user about one, and never tell the other person. |
 
 ## 9. Smoke test (before launch and after risky deploys)
 

@@ -7,6 +7,7 @@ import { submitResponse } from "@/app/actions/prompts";
 import { MICROCOPY } from "@/lib/firstRevealCopy";
 import SafetySupport from "@/components/SafetySupport";
 import { requestStageFocus } from "@/components/StageFocus";
+import { draftKey as draftKeyFor } from "@/lib/drafts";
 import { hasUnsavedWords, mergeEarlyAnswers, type AnswerMap } from "@/lib/earlyAnswers";
 import type { PromptQuestion } from "@/lib/database.types";
 import { Icon } from "@/components/ui/Icon";
@@ -36,7 +37,7 @@ export default function AnswerForm({
   initialAnswers: AnswerMap;
   answered: boolean;
 }) {
-  const draftKey = `rc-draft-${instanceId}-${userId}`;
+  const draftKey = draftKeyFor(instanceId, userId);
   const [answers, setAnswers] = useState<AnswerMap>(initialAnswers);
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);

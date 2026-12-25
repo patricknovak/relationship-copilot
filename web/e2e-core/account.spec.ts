@@ -18,6 +18,15 @@ test("data export downloads your own data and never the other person's sealed an
     firstSetAnswer: SAM_WORDS,
   });
 
+  // A record about both people's words is listed by its date only, and the
+  // detail is not Sam's to read any other way.
+  const { error: eventError } = await admin.from("safety_events").insert({
+    user_id: sam.id,
+    category: "review-label",
+    surfaced_resources: { categories: ["review-label"], source: "shared_answers" },
+  });
+  expect(eventError).toBeNull();
+
   // Sam downloads from the account page.
   await s.goto("/account");
   const [download] = await Promise.all([
@@ -32,6 +41,9 @@ test("data export downloads your own data and never the other person's sealed an
   expect(JSON.stringify(mine.prompt_responses)).toContain(SAM_WORDS);
   // The questions those answers belong to come with them.
   expect(mine.prompts.length).toBeGreaterThan(0);
+  expect(mine.safety_events).toHaveLength(1);
+  expect(mine.safety_events[0].category).toBe("shared");
+  expect(JSON.stringify(mine)).not.toContain("review-label");
 
   // Alex has joined but not answered: Sam's words are sealed, so Alex's
   // export has nothing of Sam's in it.

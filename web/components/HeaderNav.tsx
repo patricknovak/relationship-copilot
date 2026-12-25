@@ -7,6 +7,7 @@ import { signOut } from "@/app/actions/auth";
 import ThemeToggle from "@/components/ThemeToggle";
 import { AuthSwitch } from "@/components/AuthHint";
 import { forgetPushOnThisDevice } from "@/components/pushDevice";
+import { forgetDraftsOnThisDevice } from "@/lib/drafts";
 import { Icon } from "@/components/ui/Icon";
 
 const SIGNED_IN_LINKS = [
@@ -49,8 +50,10 @@ export default function HeaderNav() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  // Signing out on a shared browser stops this device's notifications.
-  const forgetPush = () => {
+  // Signing out on a shared browser leaves no unsent words behind and stops
+  // this device's notifications.
+  const forgetDevice = () => {
+    forgetDraftsOnThisDevice();
     void forgetPushOnThisDevice();
   };
 
@@ -110,7 +113,7 @@ export default function HeaderNav() {
           signedIn={
             <>
               {desktop(SIGNED_IN_LINKS)}
-              <form action={signOut} onSubmit={forgetPush}>
+              <form action={signOut} onSubmit={forgetDevice}>
                 <button className="rounded-full px-3 py-1.5 text-sm font-medium text-ink-faint transition hover:bg-surface-line/60 hover:text-ink">
                   Sign out
                 </button>
@@ -152,7 +155,7 @@ export default function HeaderNav() {
                   {mobile(SIGNED_IN_LINKS)}
                   <form
                     action={signOut}
-                    onSubmit={forgetPush}
+                    onSubmit={forgetDevice}
                     className="hairline pt-2"
                   >
                     <button className="block w-full rounded-xl px-3 py-3 text-left text-base text-ink-soft hover:bg-surface-line/60">
