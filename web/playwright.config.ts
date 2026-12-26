@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { BLOCK_ANALYTICS_ARGS } from "./lib/e2eAnalyticsGuard";
 import { e2ePublicSupabaseEnv } from "./lib/e2eSupabaseGuard";
 
 const port = Number(process.env.E2E_PORT || 3000);
@@ -51,7 +52,7 @@ export default defineConfig({
     baseURL,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
-    launchOptions: executablePath ? { executablePath } : undefined,
+    launchOptions: { executablePath, args: BLOCK_ANALYTICS_ARGS },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: process.env.E2E_BASE_URL

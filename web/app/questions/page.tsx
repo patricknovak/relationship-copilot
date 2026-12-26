@@ -66,7 +66,7 @@ export default function QuestionsHubPage() {
                 </span>
                 <p className="mt-4 font-display text-xl leading-snug text-ink">{p.title}</p>
                 <p className="mt-1 flex-1 text-sm text-ink-soft">
-                  {p.questions.length} questions from the product packs
+                  {p.questions.length} questions
                 </p>
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand-700 dark:text-brand-300">
                   Read the list

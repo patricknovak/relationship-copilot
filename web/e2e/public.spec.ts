@@ -57,6 +57,44 @@ test.describe("Public marketing surfaces", () => {
     expect(await sitemap.text()).toContain("relationshipcopilot.com");
   });
 
+  test("every kind of public page says what it is in <head>, to browsers and to Google", async ({
+    request,
+  }) => {
+    const agents = {
+      browser: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36",
+      google: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    };
+    for (const path of ["/questions", "/questions/mentors", "/questions/siblings", "/questions/friends", "/questions/new-year", "/for/siblings"]) {
+      for (const [who, agent] of Object.entries(agents)) {
+        const html = await (await request.get(path, { headers: { "user-agent": agent } })).text();
+        const head = html.slice(0, html.indexOf("</head>"));
+        expect(head, `${path} ${who}`).toMatch(/<title>[^<]+<\/title>/);
+        expect(head, `${path} ${who}`).toContain('name="description"');
+        expect(head, `${path} ${who}`).toContain(
+          `rel="canonical" href="https://relationshipcopilot.com${path}"`,
+        );
+        expect(html, `${path} ${who}`).not.toContain('content="noindex');
+      }
+    }
+  });
+
+  test("the mentor list has one part for each side, and its links go somewhere", async ({
+    page,
+  }) => {
+    await page.goto("/questions/mentors");
+    const nav = page.getByRole("navigation", { name: "On this page" });
+    await nav.getByRole("link", { name: "To ask your mentee" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Questions to ask your mentee" })).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 2, name: "Questions to ask your mentor" })).toHaveCount(1);
+    await expect(page.getByText("What's a way you tend to get in your own way?")).toBeVisible();
+
+    const more = page.getByRole("navigation", { name: "More question lists" });
+    await expect(more.getByRole("link", { name: /New Year questions/ })).toHaveAttribute("href", "/questions/new-year");
+    await more.getByRole("link", { name: "Questions to ask a friend" }).click();
+    await expect(page).toHaveURL(/\/questions\/friends$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Questions to ask a friend");
+  });
+
   test("crisis numbers on Safety are tappable", async ({ page }) => {
     await page.goto("/safety");
     await expect(

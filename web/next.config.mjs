@@ -37,6 +37,11 @@ const ENFORCED_HEADERS = [
 
 const nextConfig = {
   reactStrictMode: true,
+  // Every page is sent with its title, description and canonical address in
+  // <head>, whoever asks. By default Next streams them into <body> on dynamic
+  // pages for browsers and Googlebot, and Google ignores a canonical link
+  // that isn't in <head>. e2e/public.spec.ts checks it on both builds.
+  htmlLimitedBots: /.*/,
   // www → apex (308). On Cloudflare the Worker redirects first
   // (lib/canonicalHost.ts), because this rule drops the query string under
   // vinext; it stays for `next start`. Keep `permanent: true` (vinext

@@ -3,11 +3,26 @@ import { describe, expect, it } from "vitest";
 import {
   articleJsonLd,
   articleJsonLdScriptContent,
+  breadcrumbJsonLd,
   homepageJsonLd,
   homepageJsonLdScriptContent,
   pricingJsonLd,
   serializeJsonLd,
 } from "./jsonLd";
+
+describe("breadcrumbJsonLd", () => {
+  it("numbers the trail from 1, with full addresses", () => {
+    const data = breadcrumbJsonLd([
+      { name: "Questions to ask", url: "https://relationshipcopilot.com/questions" },
+      { name: "Questions to ask a friend", url: "https://relationshipcopilot.com/questions/friends" },
+    ]);
+    expect(data["@type"]).toBe("BreadcrumbList");
+    expect(data.itemListElement.map((i) => [i.position, i.item])).toEqual([
+      [1, "https://relationshipcopilot.com/questions"],
+      [2, "https://relationshipcopilot.com/questions/friends"],
+    ]);
+  });
+});
 
 describe("homepageJsonLd", () => {
   it("emits Organization + WebSite + SoftwareApplication with Premium offer", () => {

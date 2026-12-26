@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { forPageBySlug } from "./forPages";
+import { seededFor } from "./seededQuestions.fixture";
 import {
   QUESTION_PAGES,
   QUESTIONS_BLOCK_COPY,
@@ -23,11 +25,48 @@ describe("questionPages", () => {
     ]);
     for (const page of QUESTION_PAGES) {
       expect(page.questions.length).toBeGreaterThanOrEqual(8);
-      expect(page.questions.length).toBeLessThanOrEqual(15);
+      // Longer than 15 only when grouped by situation.
+      expect(page.questions.length).toBeLessThanOrEqual(page.sections ? 40 : 15);
       for (const q of page.questions) {
         expect(q.text.length).toBeGreaterThan(8);
         expect(q.source.file).toMatch(/supabase\/migrations\//);
       }
+    }
+  });
+
+  it("groups friends, siblings and mentors by situation, from the real packs only", () => {
+    const grouped = QUESTION_PAGES.filter((p) => p.sections);
+    expect(grouped.map((p) => p.slug)).toEqual(["friends", "siblings", "mentors"]);
+    for (const page of grouped) {
+      const seeded = seededFor(forPageBySlug(page.forSlug)!.type);
+      const texts = page.questions.map((q) => q.text);
+      for (const t of texts) expect(seeded.has(t), `${page.slug}: ${t}`).toBe(true);
+      expect(new Set(texts).size).toBe(texts.length);
+      // The count people read in search results is the count on the page.
+      expect(page.metaDescription).toMatch(new RegExp(`^${texts.length} questions`));
+      expect(page.metaDescription.length).toBeLessThanOrEqual(155);
+      const ids = page.sections!.map((s) => s.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(page.howTo).toBeTruthy();
+    }
+  });
+
+  it("keeps what a mentee asks apart from what a mentor asks", () => {
+    const page = questionPageBySlug("mentors")!;
+    const count = (id: string) =>
+      page.sections!.find((s) => s.id === id)!.groups.flatMap((g) => g.questions).length;
+    expect(page.sections!.map((s) => s.title)).toEqual([
+      "Questions to ask your mentor",
+      "Questions to ask your mentee",
+    ]);
+    expect(page.intro).toContain(`${count("ask-your-mentor")} questions a mentee can ask a mentor`);
+    expect(page.intro).toContain(`${count("ask-your-mentee")} a mentor can ask a mentee`);
+  });
+
+  it("promises nothing the product rules out", () => {
+    for (const page of QUESTION_PAGES) {
+      const words = JSON.stringify([page.metaTitle, page.metaDescription, page.intro, page.howTo, page.sections, page.faqs]);
+      expect(words, page.slug).not.toMatch(/therap|counsel|guarantee|heal|fix your|better relationship|research|proven/i);
     }
   });
 

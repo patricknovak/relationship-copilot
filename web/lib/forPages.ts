@@ -65,6 +65,7 @@ export const FOR_PAGES: ForPage[] = [
     slug: "friends",
     type: "friend",
     label: "Friends",
+    article: { slug: "friendships-that-last", title: "Keeping a friendship alive as adults" },
     title: "Deep questions to ask a best friend",
     description:
       "Deep questions for best friends, answered privately and revealed together. A daily way to stay close. Free to start.",

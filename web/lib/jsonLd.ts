@@ -163,6 +163,29 @@ export function faqPageJsonLdScriptContent(input: {
   return serializeJsonLd(faqPageJsonLd(input));
 }
 
+/**
+ * BreadcrumbList JSON-LD: where a page sits on the site. Names mirror the
+ * visible links ("All question lists") and the page's own heading.
+ */
+export function breadcrumbJsonLd(items: { name: string; url: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: item.name,
+      item: item.url,
+    })),
+  };
+}
+
+export function breadcrumbJsonLdScriptContent(
+  items: { name: string; url: string }[],
+): string {
+  return serializeJsonLd(breadcrumbJsonLd(items));
+}
+
 export type PricingJsonLdInput = {
   url: string;
   faqs: { q: string; a: string }[];

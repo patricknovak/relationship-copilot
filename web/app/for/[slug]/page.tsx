@@ -91,7 +91,8 @@ export default async function ForPage({
             href={`/questions/${questionsPage.slug}`}
             className="link inline-flex items-center gap-1 text-sm"
           >
-            See the questions for {questionsPage.forLabel}
+            See all {questionsPage.questions.length}{" "}
+            {questionsPage.title.charAt(0).toLowerCase() + questionsPage.title.slice(1)}
             <Icon name="arrow-right" className="h-3.5 w-3.5" />
           </Link>
         ) : null}
