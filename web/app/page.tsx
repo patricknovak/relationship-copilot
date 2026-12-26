@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { AuthLink } from "@/components/AuthHint";
+import { AuthLink, AuthSwitch } from "@/components/AuthHint";
 import ChristmasBanner from "@/components/ChristmasBanner";
 import RevealDemo from "@/components/RevealDemo";
+import TryQuestion from "@/components/TryQuestion";
 import { Icon, TYPE_ICON, TYPE_TINT, type IconName } from "@/components/ui/Icon";
 import { christmasIsOn } from "@/lib/christmas";
 import { ACQUISITION } from "@/lib/firstRevealCopy";
@@ -11,8 +12,10 @@ import { homepageJsonLdScriptContent } from "@/lib/jsonLd";
 import { canonicalUrl } from "@/lib/site";
 import { FOR_PAGES } from "@/lib/forPages";
 import { homepageExploreLinks } from "@/lib/homepageExploreLinks";
+import { NEW_YEAR_PATH, newYearIsOn } from "@/lib/newYearQuestions";
 import { PREMIUM_MONTHLY_DISPLAY } from "@/lib/pricing";
 import { QUESTION_PAGES } from "@/lib/questionPages";
+import { homeTryPeople } from "@/lib/tryQuestion";
 import type { ConnectionType } from "@/lib/database.types";
 
 export const metadata: Metadata = {
@@ -107,30 +110,39 @@ export default function Home() {
             {ACQUISITION.body}
           </p>
           <div className="mt-9 flex animate-fade-up flex-wrap items-center justify-center gap-3 [animation-delay:200ms]">
-            <AuthLink
-              signedInHref="/connections/new"
-              signedOutHref="/login?next=/connections/new"
-              className="btn-primary btn-lg"
-            >
-              {ACQUISITION.inviteCta}
-              <Icon name="arrow-right" className="h-4 w-4" />
-            </AuthLink>
-            <AuthLink
-              signedInHref="/connections"
-              signedOutHref="/login"
-              className="btn-secondary btn-lg"
-              signedInChildren="Open your connections"
-            >
-              {ACQUISITION.startCta}
-            </AuthLink>
+            {/* Strangers try it before anything asks them to sign up. */}
+            <AuthSwitch
+              signedIn={
+                <>
+                  <Link href="/connections/new" className="btn-primary btn-lg">
+                    {ACQUISITION.inviteCta}
+                    <Icon name="arrow-right" className="h-4 w-4" />
+                  </Link>
+                  <Link href="/connections" className="btn-secondary btn-lg">
+                    Open your connections
+                  </Link>
+                </>
+              }
+              signedOut={
+                <>
+                  <a href="#try" className="btn-primary btn-lg">
+                    {ACQUISITION.tryCta}
+                    <Icon name="arrow-right" className="h-4 w-4" />
+                  </a>
+                  <Link href="/login?next=/connections/new" className="btn-secondary btn-lg">
+                    {ACQUISITION.inviteCta}
+                  </Link>
+                </>
+              }
+            />
           </div>
           <p className="mt-4 animate-fade-up text-xs text-ink-faint [animation-delay:260ms]">
             {ACQUISITION.trustLine}
           </p>
 
-          {/* The signature moment: mutual reveal, as a living demo. */}
+          {/* One real question, answered here before any sign-up. */}
           <div className="relative mx-auto mt-14 max-w-3xl animate-fade-up overflow-x-clip [animation-delay:340ms]">
-            <RevealDemo />
+            <TryQuestion people={homeTryPeople()} page="try-home" />
             <div
               aria-hidden
               className="absolute -inset-x-8 -bottom-10 -z-10 h-24 rounded-[100%] bg-brand-300/30 blur-3xl dark:bg-brand-700/30"
@@ -158,6 +170,15 @@ export default function Home() {
             })}
           </div>
           <p className="mt-6 animate-fade-up text-sm text-ink-soft [animation-delay:500ms]">
+            {newYearIsOn() && (
+              <>
+                Looking back on the year?{" "}
+                <Link href={NEW_YEAR_PATH} className="link">
+                  New Year questions
+                </Link>
+                .{" "}
+              </>
+            )}
             Or browse{" "}
             <Link href="/questions" className="link">
               questions to ask
@@ -202,6 +223,10 @@ export default function Home() {
           <Step n="1" icon="send" title="Invite your person" body="One link, one tap. Partner, friend, sibling, parent, teammate — every connection gets its own private space." />
           <Step n="2" icon="eye-off" title="Answer in private" body="A daily question and deeper packs, written for your kind of relationship. Designed so neither of you can peek early — built into the product, not just promised." />
           <Step n="3" icon="sparkles" title="Reveal together" body="Both answered? Everything unlocks side by side, with a place to talk about it. That moment is the whole point." />
+        </div>
+        {/* The signature moment: mutual reveal, as a living demo. */}
+        <div className="mx-auto mt-10 max-w-3xl">
+          <RevealDemo />
         </div>
       </section>
 

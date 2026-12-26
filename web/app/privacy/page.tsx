@@ -22,7 +22,7 @@ export default function PrivacyPage() {
       <p className="eyebrow">Legal</p>
       <h1 className="mt-2 text-display-md text-ink">Privacy Policy</h1>
       <p className="mt-2 text-xs text-ink-faint">
-        Last updated October 17, 2026.
+        Last updated December 26, 2026.
       </p>
 
       <section className="mt-6 space-y-4">
@@ -94,7 +94,9 @@ export default function PrivacyPage() {
           no advertising cookies and no ad personalisation; those signals stay
           switched off permanently, not merely until you accept. Beyond
           analytics, your browser stores a small preference for light or dark
-          theme, and we set the cookies needed to keep you signed in.
+          theme, and we set the cookies needed to keep you signed in. If you
+          try a question on a public page before signing up, what you write
+          stays in that browser tab and is never sent to us.
         </p>
         <ConsentPreferences />
 

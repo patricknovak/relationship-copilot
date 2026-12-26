@@ -9,6 +9,7 @@ import {
   QUESTIONS_SHARED_FAQS,
   QUESTIONS_SIGN_IN_HINT,
 } from "@/lib/questionPages";
+import { NEW_YEAR_PATH } from "@/lib/newYearQuestions";
 import { canonicalUrl, pageOpenGraph } from "@/lib/site";
 import SharePublic from "@/components/SharePublic";
 import { Icon } from "@/components/ui/Icon";
@@ -76,6 +77,19 @@ export default function QuestionsHubPage() {
           );
         })}
       </ul>
+
+      <Link
+        href={NEW_YEAR_PATH}
+        className="card card-hover mt-4 flex items-center gap-3 !p-5"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-xl leading-snug text-ink">New Year questions</span>
+          <span className="mt-1 block text-sm text-ink-soft">
+            Looking back and looking ahead, for couples, friends and family
+          </span>
+        </span>
+        <Icon name="chevron-right" className="h-5 w-5 shrink-0 text-ink-faint" />
+      </Link>
 
       <section className="card-hero mt-14 text-center">
         <p className="mx-auto max-w-md text-base leading-relaxed text-ink">

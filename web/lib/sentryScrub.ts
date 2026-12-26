@@ -48,7 +48,7 @@ export function scrubMessage(input: unknown): string {
 const ROUTE_WORD = /^_?[a-z]+(?:[.-][a-z]+)*$/;
 const PATTERN_PARAM = /^\[{1,2}(?:\.\.\.)?[A-Za-z]+\]{1,2}$/;
 const CODE_LENGTHS = new Set([8, 12]);
-const STATIC_CODE_LENGTH = new Set(["callback"]);
+const STATIC_CODE_LENGTH = new Set(["callback", "new-year"]);
 
 function keepSegment(seg: string): boolean {
   if (seg === "") return true;

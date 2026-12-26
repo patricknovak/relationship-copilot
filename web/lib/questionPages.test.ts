@@ -94,15 +94,15 @@ describe("questionPages", () => {
     }
   });
 
-  it("counts 7 question URLs toward a 34-URL sitemap with 11 free articles", () => {
-    // 9 static marketing + 7 /for + 7 /questions type pages + 11 free
-    // published library articles = 34 (sitemap derives type pages from
+  it("counts 7 question URLs toward a 35-URL sitemap with 11 free articles", () => {
+    // 10 static marketing (with /questions/new-year) + 7 /for + 7 /questions type pages + 11 free
+    // published library articles = 35 (sitemap derives type pages from
     // QUESTION_PAGES).
-    const staticMarketing = 9;
+    const staticMarketing = 10;
     const forPages = 7;
     const freeArticles = 11;
     expect(
       staticMarketing + forPages + QUESTION_PAGES.length + freeArticles,
-    ).toBe(34);
+    ).toBe(35);
   });
 });

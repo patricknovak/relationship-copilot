@@ -132,7 +132,7 @@ export function loginSubhead(intent: LoginIntent, inviterName: string | null): s
       : "Sign in and you'll come straight back to your invite and join automatically.";
   }
   if (intent.kind === "inviter") {
-    return "After you sign in, you'll create a connection and get a link to share.";
+    return "New here? The same steps make your free account. Then you'll create a connection and get a link to share.";
   }
   return "Sign in or create your free account. It's the same steps either way.";
 }

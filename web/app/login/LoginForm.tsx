@@ -195,7 +195,7 @@ export default function LoginForm({
 
         <div className="mx-auto w-full max-w-md">
         <div className="card-hero animate-fade-up !p-7 sm:!p-9">
-          <p className="eyebrow">Sign in</p>
+          <p className="eyebrow">Sign in or sign up</p>
           <h1 className="mt-2 text-display-md">{headline}</h1>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{subhead}</p>
 
@@ -351,7 +351,7 @@ export default function LoginForm({
           <Link href="/privacy" className="link">
             Privacy Policy
           </Link>
-          .
+          . You need to be 13 or older.
         </p>
         </div>
       </div>
