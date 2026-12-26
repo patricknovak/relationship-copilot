@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { renderArticleBlocks, type Span } from "@/lib/markdown";
 import { articleJsonLdScriptContent } from "@/lib/jsonLd";
 import { canonicalUrl, pageOpenGraph } from "@/lib/site";
+import { FOR_PAGES } from "@/lib/forPages";
+import { questionPageBySlug } from "@/lib/questionPages";
 import { Icon } from "@/components/ui/Icon";
 import SharePublic from "@/components/SharePublic";
 
@@ -54,6 +56,10 @@ export default async function ArticlePage({
 
   const blocks = renderArticleBlocks(article.body);
   const url = canonicalUrl(`/library/${slug}`);
+  // The question list for the people this article is about, if there is one.
+  const list = questionPageBySlug(
+    FOR_PAGES.find((p) => p.article?.slug === slug)?.slug ?? "",
+  );
   const jsonLd = articleJsonLdScriptContent({
     headline: article.title,
     description: article.summary,
@@ -169,8 +175,8 @@ export default async function ArticlePage({
         <SharePublic url={url} text={article.title} label="Share this read" />
       </div>
       <p className="mt-6 text-sm text-ink-soft">
-        <Link href="/questions" className="link">
-          Browse the questions
+        <Link href={list ? `/questions/${list.slug}` : "/questions"} className="link">
+          {list ? list.title : "Browse the questions"}
         </Link>
       </p>
       <p className="mt-4 text-xs text-ink-soft/80">

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { BLOCK_ANALYTICS_ARGS } from "./lib/e2eAnalyticsGuard";
 
 // Signed-in core-loop e2e against a LOCAL Supabase stack (see
 // scripts/e2e-core-stack.sh). Separate from playwright.config.ts, which only
@@ -51,7 +52,10 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
-    launchOptions: existsSync(cloudChromium) ? { executablePath: cloudChromium } : undefined,
+    launchOptions: {
+      executablePath: existsSync(cloudChromium) ? cloudChromium : undefined,
+      args: BLOCK_ANALYTICS_ARGS,
+    },
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: BILLING_SPECS },

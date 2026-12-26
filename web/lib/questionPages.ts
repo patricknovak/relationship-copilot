@@ -1,9 +1,17 @@
 // Public /questions hub + per-type landing pages.
-// Listed questions are copied verbatim from onboarding seed packs
-// (supabase/migrations/0003_seed_content.sql; family q13–q15 from 0029;
-// siblings + mentors from 0013_content_coverage_and_hardening.sql).
+// Listed questions are copied verbatim from the seed packs. Short lists come
+// from the onboarding packs (supabase/migrations/0003_seed_content.sql;
+// family q13–q15 from 0029). Friends, siblings and mentors are longer lists
+// grouped by situation: lib/questionSections.ts.
 // Do not invent new question text here.
 import { PREMIUM_MONTHLY_DISPLAY } from "@/lib/pricing";
+import {
+  FRIEND_SECTIONS,
+  MENTOR_SECTIONS,
+  SIBLING_SECTIONS,
+  sectionQuestions,
+  type QuestionSection,
+} from "@/lib/questionSections";
 import { continueLine } from "@/lib/signInCopy";
 
 export type QuestionSource = {
@@ -31,7 +39,12 @@ export type QuestionPage = {
   metaTitle: string;
   metaDescription: string;
   intro: string;
+  /** Every question on the page, in order (from `sections` when grouped). */
   questions: ListedQuestion[];
+  /** Longer lists are grouped by situation; short ones are one numbered list. */
+  sections?: QuestionSection[];
+  /** A few plain words on using the list with a real person. */
+  howTo?: string;
   faqs: { q: string; a: string }[];
   /** Matching /for/* slug for cross-links. */
   forSlug: string;
@@ -73,10 +86,13 @@ const SRC_0003: QuestionSource = {
   note: "onboarding pack",
 };
 
-const SRC_0013: QuestionSource = {
-  file: "supabase/migrations/0013_content_coverage_and_hardening.sql",
-  note: "sibling + mentor onboarding packs",
+const SRC_PACKS: QuestionSource = {
+  file: "supabase/migrations/*.sql",
+  note: "daily and onboarding packs for this kind of pair",
 };
+
+const fromSections = (sections: QuestionSection[]): ListedQuestion[] =>
+  sectionQuestions(sections).map((text) => ({ text, source: SRC_PACKS }));
 
 const SRC_0029: QuestionSource = {
   file: "supabase/migrations/0029_first_twenty_everywhere.sql",
@@ -161,76 +177,28 @@ export const QUESTION_PAGES: QuestionPage[] = [
   {
     slug: "friends",
     title: "Questions to ask a friend",
-    metaTitle: "Questions to ask a friend",
+    metaTitle: "Questions to ask friends: easy, deep and honest",
     metaDescription:
-      "Deep questions for close friends, answered in private and revealed together. Free for up to 3 connections.",
+      "34 questions to ask a friend: easy ones to start, catching up, deep ones, and what to ask when things are hard. Free to read, no sign-up.",
     intro:
-      "Questions friends answer when they start. Use them here as a list, or start a connection and reveal together.",
+      "Start with an easy one, then go deeper if you both feel like it. They're grouped by the kind of conversation you want to have.",
+    howTo:
+      "One good question beats ten quick ones. Ask it when there's time for the answer, then answer it yourself so it doesn't feel like an interview. “I'd rather not” is always a fine reply.",
     forSlug: "friends",
     forLabel: "a friend",
-    faqs: QUESTIONS_SHARED_FAQS,
-    questions: [
+    faqs: [
       {
-        text: "What's a moment our friendship really clicked for you?",
-        source: SRC_0003,
+        q: "What do I ask a friend I haven't talked to in a long time?",
+        a: "Ask about their life now: what's been good lately, or what's been on their mind. Then tell them something real about yours. You don't have to explain the gap first.",
       },
       {
-        text: "What do you value most in a friend?",
-        source: SRC_0003,
+        q: "How do I ask a deep question without making it awkward?",
+        a: "Pick a moment when nobody is rushing, offer your own answer first, and let them pass if they'd rather. A question lands better as part of a conversation than as a list.",
       },
-      {
-        text: "What's something you're going through right now that you'd want a friend to ask about?",
-        source: SRC_0003,
-      },
-      {
-        text: "When you're stressed, do you prefer space, distraction, or someone to listen?",
-        source: SRC_0003,
-      },
-      {
-        text: "What's a goal you're chasing this year?",
-        source: SRC_0003,
-      },
-      {
-        text: "What's a part of your life you don't talk about much?",
-        source: SRC_0003,
-      },
-      {
-        text: "How do you like to be supported when things go wrong?",
-        source: SRC_0003,
-      },
-      {
-        text: "What's the best advice you've ever gotten?",
-        source: SRC_0003,
-      },
-      {
-        text: "What's something you've changed your mind about recently?",
-        source: SRC_0003,
-      },
-      {
-        text: "How often would you ideally want to catch up?",
-        source: SRC_0003,
-      },
-      {
-        text: "What's a small thing that always makes your day better?",
-        source: SRC_0003,
-      },
-      {
-        text: "What do you wish more people understood about you?",
-        source: SRC_0003,
-      },
-      {
-        text: "What's a risk you're glad you took?",
-        source: SRC_0003,
-      },
-      {
-        text: "On a scale of 1-10, how supported do you feel in your life right now?",
-        source: SRC_0003,
-      },
-      {
-        text: "What's something you'd love a friend to do with you?",
-        source: SRC_0003,
-      },
+      ...QUESTIONS_SHARED_FAQS,
     ],
+    sections: FRIEND_SECTIONS,
+    questions: fromSections(FRIEND_SECTIONS),
   },
   {
     slug: "family",
@@ -355,94 +323,58 @@ export const QUESTION_PAGES: QuestionPage[] = [
   {
     slug: "siblings",
     title: "Questions to ask your brother or sister",
-    metaTitle: "Questions to ask your brother or sister",
+    metaTitle: "Questions to ask your siblings, brother or sister",
     metaDescription:
-      "Questions for siblings, answered in private and revealed together. Free for up to 3 connections.",
+      "32 questions to ask a brother or sister: growing up, who you are now, your parents, and clearing the air. Free to read, no sign-up.",
     intro:
-      "Questions siblings answer when they start. Use them here as a list, or start a connection and answer each one in private.",
+      "Growing up together doesn't mean you know each other now. These start with shared memories, move on to who you both are today, and leave the harder ones for last.",
+    howTo:
+      "Pick one and send it as a message, or save it for a drive or the dishes. Answer it yourself too. If you haven't talked in a while, start with growing up and leave the harder ones until you're both ready.",
     forSlug: "siblings",
     forLabel: "your brother or sister",
-    faqs: QUESTIONS_SHARED_FAQS,
-    questions: [
+    faqs: [
       {
-        text: "What's your favorite memory of us as kids?",
-        source: SRC_0013,
+        q: "What can I ask a sibling I'm not close to?",
+        a: "Something light and specific, like a favorite memory or a family story you each tell differently. Ask one, answer it too, and see where it goes. It doesn't have to turn into a big talk.",
       },
       {
-        text: "What role did you feel you played in our family growing up?",
-        source: SRC_0013,
+        q: "Do these work for stepsiblings and half-siblings?",
+        a: "Yes. If you didn't grow up in the same home, skip the childhood ones and start with who you are now.",
       },
-      {
-        text: "What do you think I got from our parents that you didn't — or the other way round?",
-        source: SRC_0013,
-      },
-      {
-        text: "What's something about your life now that I probably don't know much about?",
-        source: SRC_0013,
-      },
-      {
-        text: "When you're going through something hard, do you want me to check in, give space, or just show up?",
-        source: SRC_0013,
-      },
-      {
-        text: "What's an old sibling habit between us you'd be glad to retire?",
-        source: SRC_0013,
-      },
-      {
-        text: "What's something you admire about who I've become?",
-        source: SRC_0013,
-      },
-      {
-        text: "Is there something from our childhood you wish we'd talked about?",
-        source: SRC_0013,
-      },
+      ...QUESTIONS_SHARED_FAQS,
     ],
+    sections: SIBLING_SECTIONS,
+    questions: fromSections(SIBLING_SECTIONS),
   },
   {
     slug: "mentors",
     title: "Questions to ask a mentor or mentee",
-    metaTitle: "Questions to ask a mentor or mentee",
+    metaTitle: "Mentor and mentee questions to ask each other",
     metaDescription:
-      "Questions for mentors and mentees, answered in private and revealed together. Free for up to 3 connections.",
+      "36 questions: what to ask your mentor, and what to ask your mentee. For a first meeting, goals, feedback and check-ins. Free to read, no sign-up.",
     intro:
-      "Questions mentors and mentees answer when they start. Use them here as a list, or start a connection and answer each one in private.",
+      "Two lists: 16 questions a mentee can ask a mentor, and 20 a mentor can ask a mentee. Each is sorted by the conversation you're about to have.",
+    howTo:
+      "Bring two or three to a meeting, not the whole list. Ask one, then stay with the answer before you move on. If a question needs some thought, send it a day ahead. Most of them work in both directions, so be ready to answer it yourself.",
     forSlug: "mentors",
     forLabel: "mentors and mentees",
-    faqs: QUESTIONS_SHARED_FAQS,
-    questions: [
+    faqs: [
       {
-        text: "What do you hope this mentoring relationship gives you over the next year?",
-        source: SRC_0013,
+        q: "What should a mentee ask in a first meeting with a mentor?",
+        a: "Start with how you'll work together: what a good mentoring conversation looks like to them, and whether anything is off the table. Then ask for a story from their own path. Bring one thing you want to get better at, because a good mentor will ask.",
       },
       {
-        text: "What's a strength you bring that others sometimes overlook?",
-        source: SRC_0013,
+        q: "What should a mentor ask a new mentee?",
+        a: "Ask what they hope to get from the next year, how they like to receive feedback, and what kind of help they find unhelpful. Hold the advice until you know what they're working toward.",
       },
       {
-        text: "What's a skill or situation you'd most like to grow in right now?",
-        source: SRC_0013,
+        q: "What do mentors and mentees talk about after the first few meetings?",
+        a: "A short check-in works well: one win or loss worth unpacking, one thing they'd like to be pushed on, and one thing to finish before you next talk.",
       },
-      {
-        text: "How do you like to receive feedback — direct and quick, or with context and time to reflect?",
-        source: SRC_0013,
-      },
-      {
-        text: "What's a piece of advice you've received that genuinely changed how you work?",
-        source: SRC_0013,
-      },
-      {
-        text: "What does a good mentoring conversation look like to you — questions, stories, problem-solving, accountability?",
-        source: SRC_0013,
-      },
-      {
-        text: "What's a professional risk you're weighing at the moment?",
-        source: SRC_0013,
-      },
-      {
-        text: "What's a mistake you've learned the most from?",
-        source: SRC_0013,
-      },
+      ...QUESTIONS_SHARED_FAQS,
     ],
+    sections: MENTOR_SECTIONS,
+    questions: fromSections(MENTOR_SECTIONS),
   },
   {
     slug: "parents-and-teens",
