@@ -40,8 +40,13 @@ It does **not** fire the north-star for:
 
 GTM loads only on the public marketing surface (`web/lib/analytics.ts`).
 Authenticated routes (`/connections`, `/account`, `/onboarding`, `/auth`,
-`/invite`) never load the container, so connection and invite IDs in the URL
-never reach Google.
+`/invite`) never load the container; if it was loaded on a public page first,
+the property's own off switch (`ga-disable-…`) is set while on them.
+
+Every page address the tag is given, including the page before and moves within
+the site, comes from `analyticsAddress` (`web/lib/analyticsAddress.ts`): IDs and
+codes in the path become `[id]`, and the query keeps only `utm_*` and Google
+click IDs. So sign-in is always reported as `/login`, never with its `next=`.
 
 The north-star conversion (and funnel siblings) therefore land in the **same
 GA4 property** (`G-3HE7V5FTSR`) from the server, with an anonymous `client_id`
