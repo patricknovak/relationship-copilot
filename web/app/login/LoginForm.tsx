@@ -300,7 +300,9 @@ export default function LoginForm({
                 </button>
               </div>
             ) : (
-              <form ref={formRef} onSubmit={sendMagicLink} className="space-y-3">
+              // `action` is only what analytics reports as the form's address;
+              // sendMagicLink handles every submit.
+              <form ref={formRef} action="/login" onSubmit={sendMagicLink} className="space-y-3">
                 <label htmlFor="login-email" className="sr-only">
                   Email address
                 </label>

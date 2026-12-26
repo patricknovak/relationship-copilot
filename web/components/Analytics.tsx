@@ -10,6 +10,7 @@ import {
   shouldLoadGtm,
   type ConsentChoice,
 } from "@/lib/analytics";
+import { reportTidyAddresses } from "@/lib/analyticsAddress";
 
 // Loads Google Tag Manager only after the visitor has granted analytics
 // consent, and only on the public marketing surface.
@@ -31,8 +32,13 @@ export default function Analytics({ nonce }: { nonce?: string }) {
   );
 
   useEffect(() => {
-    setConsent(readStoredConsent());
-    const onChange = () => setConsent(readStoredConsent());
+    const onChange = () => {
+      const choice = readStoredConsent();
+      // Before the loader below can render, so the tag never sees a raw address.
+      if (choice === "granted") reportTidyAddresses();
+      setConsent(choice);
+    };
+    onChange();
     window.addEventListener(CONSENT_CHANGE_EVENT, onChange);
     return () => window.removeEventListener(CONSENT_CHANGE_EVENT, onChange);
   }, []);

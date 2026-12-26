@@ -2,8 +2,10 @@
 //
 // This app holds unusually sensitive material — who someone is close to, and
 // what they said to them. So browser measurement is deliberately confined to
-// the public marketing surface. The GTM snippet never loads behind auth, which
-// also means no connection, invite, or account IDs leak through a URL path.
+// the public marketing surface. The GTM snippet never loads behind auth, and
+// is switched off there if it was loaded on a public page first. Addresses it
+// reports go through lib/analyticsAddress.ts: ids and codes in a path are
+// replaced, and only campaign tags and Google click ids stay in the query.
 //
 // Three places encode the same browser boundary and must stay in step:
 //   1. this file (decides whether the GTM snippet loads at all),
@@ -16,6 +18,9 @@
 // fields, same GA4 property the GTM container feeds.
 
 export const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID;
+
+/** The property the container feeds (public; same as wrangler.jsonc). */
+export const GA4_MEASUREMENT_ID = "G-3HE7V5FTSR";
 
 /** Authenticated or otherwise private areas. Never measured. */
 export const PRIVATE_PATH_PREFIXES = [
