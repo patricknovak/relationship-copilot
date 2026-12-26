@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { canonicalUrl } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 import { FOR_PAGES } from "@/lib/forPages";
+import { NEW_YEAR_PATH } from "@/lib/newYearQuestions";
 import { QUESTION_PAGES } from "@/lib/questionPages";
 
 // Public marketing pages plus published free library articles. Auth-only
@@ -14,6 +15,7 @@ const STATIC: MetadataRoute.Sitemap = [
   { url: canonicalUrl("/safety"), changeFrequency: "monthly", priority: 0.8 },
   { url: canonicalUrl("/library"), changeFrequency: "weekly", priority: 0.7 },
   { url: canonicalUrl("/questions"), changeFrequency: "weekly", priority: 0.8 },
+  { url: canonicalUrl(NEW_YEAR_PATH), changeFrequency: "monthly", priority: 0.8 },
   ...QUESTION_PAGES.map((p) => ({
     url: canonicalUrl(`/questions/${p.slug}`),
     changeFrequency: "monthly" as const,

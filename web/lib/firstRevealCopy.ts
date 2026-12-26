@@ -166,8 +166,8 @@ export const ACQUISITION = {
   body: "Answer thoughtful questions in private. Reveal together — only when you've both shared. One mutual reveal is enough to feel the difference: honesty without peeking, enforced in the database itself, not only in the app.",
   trustLine:
     `Free for the core experience. Safety always free. Premium (${PREMIUM_MONTHLY_DISPLAY}) is optional for Blueprint and digests.`,
+  tryCta: "Try one question",
   inviteCta: "Invite your person",
-  startCta: "Start free",
 } as const;
 
 // The longer first set once a pair has already revealed something together:
