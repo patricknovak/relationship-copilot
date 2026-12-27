@@ -39,6 +39,20 @@ async function share(page: Page, words: string) {
 
 const card = (p: Page) => p.locator("#next-question");
 
+/**
+ * Tap "Answer the next one" and wait for that very question. "The address
+ * changed" is not enough: after a jump to #next-question it already differs
+ * from the reveal's, so the test ran ahead of the tap, found no text box on
+ * the reveal page, and waited for a button that could never turn on.
+ */
+async function openNext(page: Page) {
+  const link = card(page).getByRole("link", { name: "Answer the next one" });
+  const path = await link.getAttribute("href");
+  expect(path).toMatch(/\/prompts\//);
+  await link.click();
+  await page.waitForURL((u) => u.pathname === path);
+}
+
 async function toFirstReveal(browser: Browser, daysBeforeJoining: number) {
   const sam = await makeUser("sam", "Sam");
   const alex = await makeUser("alex", "Alex");
@@ -83,8 +97,7 @@ test("the first reveal leads straight to the next question, for both people", as
   await s.goto(reveal);
   await expect(card(s)).toContainText("Your next question is ready.");
 
-  await card(a).getByRole("link", { name: "Answer the next one" }).click();
-  await a.waitForURL((u) => u.href !== reveal && /\/prompts\//.test(u.pathname));
+  await openNext(a);
   await share(a, "Alex's second words");
   await expect(a.getByRole("heading", { name: "You're done. Waiting on them." })).toBeVisible();
   await a.goto(reveal);
@@ -94,8 +107,7 @@ test("the first reveal leads straight to the next question, for both people", as
   await s.goto(reveal);
   await expect(card(s)).toContainText("Alex already answered the next one.");
   await expect(s.locator("body")).not.toContainText("second words");
-  await card(s).getByRole("link", { name: "Answer the next one" }).click();
-  await s.waitForURL((u) => u.href !== reveal && /\/prompts\//.test(u.pathname));
+  await openNext(s);
   await share(s, "Sam's second words");
   await expect(s.getByText("Alex's second words")).toBeVisible();
   await expect(card(s)).toContainText("Your next question opens tomorrow.");
