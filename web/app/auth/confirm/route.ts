@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { withJoinIntent } from "@/lib/invite";
 import { createClient } from "@/lib/supabase/server";
 import {
+  answerLinkCheck,
   normalizeAuthNextParam,
   parseConfirmOtpType,
 } from "@/lib/authConfirm";
@@ -68,4 +69,9 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}${dest}`);
   }
   return NextResponse.redirect(`${origin}/connections`);
+}
+
+// Looking at the link must not use it up (lib/authConfirm.ts).
+export function HEAD() {
+  return answerLinkCheck();
 }

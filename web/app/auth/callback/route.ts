@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withJoinIntent } from "@/lib/invite";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { normalizeAuthNextParam } from "@/lib/authConfirm";
+import { answerLinkCheck, normalizeAuthNextParam } from "@/lib/authConfirm";
 import { readRequestAnalyticsConsent } from "@/lib/analyticsConsent.server";
 import { SIGN_UP_COMPLETED } from "@/lib/ga4";
 import { claimAndTrackUserFunnelStep } from "@/lib/funnelTrack";
@@ -79,4 +79,9 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}${dest}`);
   }
   return NextResponse.redirect(`${origin}/connections`);
+}
+
+// Looking at the link must not use it up (lib/authConfirm.ts).
+export function HEAD() {
+  return answerLinkCheck();
 }

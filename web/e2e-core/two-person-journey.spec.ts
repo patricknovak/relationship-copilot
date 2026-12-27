@@ -142,6 +142,30 @@ test("an invite opened inside another app shows the way to a real browser", asyn
   await expect(normal.getByText(/Google sign-in is blocked/)).toHaveCount(0);
 });
 
+test("a mail filter that looks at the sign-in link first doesn't use it up", async ({
+  browser,
+  request,
+}) => {
+  const sam = await makeUser("sam-filter", "Sam");
+  const alex = await makeUser("alex-filter", "Alex");
+  const s = await signedInPage(browser, sam.email, "/connections/new");
+  const connectionId = await startConnection(s, /friend/i);
+  const code = await inviteCodeFor(connectionId);
+
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: "magiclink",
+    email: alex.email,
+  });
+  if (error) throw error;
+  const link = `/auth/confirm?token_hash=${data.properties.hashed_token}&type=email&next=${encodeURIComponent(`/invite/${code}`)}`;
+  expect((await request.head(link, { maxRedirects: 0 })).status()).toBe(200);
+
+  // Then Alex opens it, in a browser that has never seen the site.
+  const a = await (await browser.newContext(PHONE)).newPage();
+  await a.goto(link);
+  await a.waitForURL(new RegExp(`/connections/${connectionId}`));
+});
+
 test("an invite tapped while already signed in asks first, and the account can be switched", async ({
   browser,
 }) => {
