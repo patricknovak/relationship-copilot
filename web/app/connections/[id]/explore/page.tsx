@@ -8,6 +8,7 @@ import NoticeBanner from "@/components/NoticeBanner";
 import { Icon } from "@/components/ui/Icon";
 import EmptyState from "@/components/ui/EmptyState";
 import { electiveCta, electivePill, electiveState, type ElectiveState } from "@/lib/electives";
+import { isNewYearSet } from "@/lib/lookBack";
 import { isClosedConnection } from "@/lib/connectionStatus";
 import { situationalLast } from "@/lib/suggestion";
 import { fetchOthersHaveAnswered } from "@/lib/othersHaveAnswered";
@@ -151,7 +152,7 @@ export default async function ExplorePage({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-display text-base text-ink">
                       {(templates ?? []).find((t) => t.id === m.template_id)
-                        ?.title ?? (KIND_LABEL[m.kind] ?? m.kind)}
+                        ?.title ?? (isNewYearSet(m) ? "New Year question" : (KIND_LABEL[m.kind] ?? m.kind))}
                     </span>
                     <span className="block text-xs text-ink-soft">
                       {KIND_LABEL[m.kind] ?? m.kind}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { signInVia } from "@/lib/signInCopy";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { connectionLabel } from "@/lib/relationships";
+import { isClosedConnection } from "@/lib/connectionStatus";
 import {
   CATCH_UP_WINDOW_DAYS,
   connectionBadge,
@@ -19,6 +20,8 @@ import type { ConnectionType } from "@/lib/database.types";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon, TYPE_ICON, TYPE_TINT } from "@/components/ui/Icon";
 import EmptyState from "@/components/ui/EmptyState";
+import LookBackCard from "@/components/LookBackCard";
+import { offerLookBack } from "@/lib/lookBack";
 
 type ConnectionRow = {
   id: string;
@@ -156,7 +159,12 @@ export default async function ConnectionsPage() {
   type Open = { id: string; connection_id: string; kind: string; status: string; scheduled_for: string | null };
   const COLS = "id, connection_id, kind, status, scheduled_for";
   const none = Promise.resolve({ data: [] as Open[] });
-  const [, dailiesRes, runsRes, firstRes, revealedRes] = await Promise.all([
+  // The New Year look back is offered here only to someone with one live
+  // connection. With several, each has it on its own page: this list is not
+  // the place to single one out.
+  const live = (connections ?? []).filter((c) => !isClosedConnection(c.status));
+  const only = live.length === 1 && joinable.includes(live[0]) ? live[0] : null;
+  const [, dailiesRes, runsRes, firstRes, revealedRes, lookBack] = await Promise.all([
     namesP,
     // From a day before the catch-up window, since "today" differs by zone.
     activeIds.length
@@ -190,6 +198,7 @@ export default async function ConnectionsPage() {
           .in("connection_id", firstSetIds)
           .eq("status", "revealed")
       : Promise.resolve({ data: [] as { connection_id: string }[] }),
+    only ? offerLookBack(supabase, only) : Promise.resolve(false),
   ]);
   const dailies: Open[] = dailiesRes.data ?? [];
   const runs: Open[] = runsRes.data ?? [];
@@ -255,9 +264,9 @@ export default async function ConnectionsPage() {
     badge: badgeByConnection.get(c.id) ?? null,
   }));
 
-  const live = rows.filter((c) => c.status !== "archived");
-  const yourTurn = live.filter((c) => c.badge?.tone === "action").length;
-  const awaitingJoin = live.filter((c) => c.status === "pending").length;
+  const listed = rows.filter((c) => c.status !== "archived");
+  const yourTurn = listed.filter((c) => c.badge?.tone === "action").length;
+  const awaitingJoin = listed.filter((c) => c.status === "pending").length;
 
   return (
     <div className="page has-tabbar">
@@ -265,7 +274,7 @@ export default async function ConnectionsPage() {
         <div>
           <p className="eyebrow">Your people</p>
           <h1 className="mt-2 text-display-md">Your connections</h1>
-          {live.length > 0 && (
+          {listed.length > 0 && (
             <p className="mt-2 text-sm text-ink-soft">
               {connectionsSummary({ yourTurn, awaitingJoin })}
             </p>
@@ -298,7 +307,10 @@ export default async function ConnectionsPage() {
         </div>
       ) : (
         <>
-          <ConnectionList items={live} />
+          <ConnectionList items={listed} />
+          {only && lookBack && partnerJoined.has(only.id) && (
+            <LookBackCard connectionId={only.id} themName={themByConnection.get(only.id) ?? null} />
+          )}
           {rows.some((c) => c.status === "archived") && (
             <details className="mt-10">
               <summary className="inline-block cursor-pointer list-none py-2 text-sm font-medium text-ink-faint hover:text-ink [&::-webkit-details-marker]:hidden">

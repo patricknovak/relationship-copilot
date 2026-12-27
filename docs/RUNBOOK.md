@@ -96,6 +96,7 @@ Most of the old two-account walkthrough now runs on every PR and every push to `
 | An earlier day comes back as "waiting on your answer" | `catch-up.spec.ts` |
 | Emails for joined, your turn, reveal and discussion reply: right person, right link, unsubscribe headers, never any answer text; the unsubscribe link; the hourly job re-sends a missed "your turn" once, and nudges a new pair nobody has started | `notifications.spec.ts` |
 | One question each from invite to reveal; an inviter whose person hasn't joined gets one email, and an older invite none | `first-shared-answer.spec.ts` |
+| The New Year look back (December 26 to January 15 on the pair's own calendar): only what both have opened, the same for either person, nothing for a pair with fewer than three reveals or once someone has left | `look-back.spec.ts` |
 | Upgrade opens Checkout for the right person, the signed webhook unlocks Premium (a forged or repeated one does not), Manage billing opens the portal, cancellation returns to Free | `billing.spec.ts` |
 | Data export; account deletion ("redact, partner keeps theirs", connection archived, Stripe subscription cancelled first) | `account.spec.ts` |
 

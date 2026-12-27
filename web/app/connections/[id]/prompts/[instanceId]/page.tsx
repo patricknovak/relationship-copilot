@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import PromptInstanceView from "@/components/PromptInstanceView";
+import { isNewYearSet } from "@/lib/lookBack";
 
 const TITLES: Record<string, string> = {
   onboarding: "Your first questions",
@@ -23,7 +24,7 @@ export default async function PromptPage({
   // Confirm the instance belongs to this connection (RLS already scopes reads).
   const { data: instance } = await supabase
     .from("prompt_instances")
-    .select("id, kind, connection_id")
+    .select("id, kind, connection_id, template_id")
     .eq("id", instanceId)
     .maybeSingle();
   if (!instance || instance.connection_id !== id) {
@@ -34,7 +35,7 @@ export default async function PromptPage({
     <PromptInstanceView
       connectionId={id}
       instanceId={instance.id}
-      title={TITLES[instance.kind] ?? "Question"}
+      title={isNewYearSet(instance) ? "New Year question" : (TITLES[instance.kind] ?? "Question")}
     />
   );
 }

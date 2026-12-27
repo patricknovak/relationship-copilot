@@ -7,6 +7,7 @@ import { formatMoment } from "@/lib/dailyState";
 import type { PromptQuestion } from "@/lib/database.types";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import EmptyState from "@/components/ui/EmptyState";
+import { isNewYearSet } from "@/lib/lookBack";
 
 const KIND_LABEL: Record<string, string> = {
   onboarding: "First questions",
@@ -66,6 +67,7 @@ export default async function HistoryPage({
     return {
       id: r.id,
       kind: r.kind,
+      label: isNewYearSet(r) ? "New Year question" : (KIND_LABEL[r.kind] ?? r.kind),
       title:
         r.kind === "daily" || r.kind === "onboarding"
           ? first
@@ -102,7 +104,7 @@ export default async function HistoryPage({
               </span>
               <Link href={`/connections/${id}/prompts/${it.id}`} className="card card-hover block !p-4">
                 <div className="flex items-center justify-between gap-3 text-xs text-ink-soft">
-                  <span className="font-medium">{KIND_LABEL[it.kind] ?? it.kind}</span>
+                  <span className="font-medium">{it.label}</span>
                   {it.date && (
                     <time dateTime={it.date}>
                       {formatMoment(it.date, conn.timezone)}
