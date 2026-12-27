@@ -121,7 +121,7 @@ export const FIRST_REVEAL_UNLOCK = {
   body: "Here are your answers side by side. Talk about what surprised you — there's a place to discuss below.",
   primaryCta: "Read both answers",
   secondaryCta: "Start a discussion",
-  tertiaryCta: "Continue to today's question",
+  nextCta: "What's next for the two of you",
 } as const;
 
 // Every reveal after the first: same facts, lower volume.
