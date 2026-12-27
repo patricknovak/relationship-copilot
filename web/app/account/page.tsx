@@ -11,6 +11,7 @@ import NotificationPrefs from "@/components/NotificationPrefs";
 import PushToggle from "@/components/PushToggle";
 import { parseNotificationPrefs } from "@/lib/notifications";
 import { notificationChannels } from "@/lib/notify";
+import { needsPaymentFix } from "@/lib/subscriptionSync";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 
@@ -39,7 +40,7 @@ export default async function AccountPage({
       .maybeSingle(),
     supabase
       .from("subscriptions")
-      .select("plan, status, current_period_end, stripe_customer_id")
+      .select("plan, status, current_period_end, stripe_customer_id, stripe_subscription_id")
       .eq("user_id", user!.id)
       .maybeSingle(),
   ]);
@@ -49,6 +50,7 @@ export default async function AccountPage({
   const sign = sunSign(profile?.birthday);
   const isPremium =
     sub?.plan === "premium" && ["active", "trialing"].includes(sub?.status ?? "");
+  const paymentFailed = needsPaymentFix(sub);
   // Anyone who has ever paid has a Stripe customer and can reach the portal
   // (invoices, card, cancel/resume) even after downgrading.
   const hasBilling = !!sub?.stripe_customer_id;
@@ -90,9 +92,11 @@ export default async function AccountPage({
             ? "Couldn't open billing just now — try again in a moment, or email privacy@relationshipcopilot.com and we'll sort it out."
             : error === "nobilling"
               ? "There's no billing history on this account yet."
-              : error === "prefs"
-                ? "Couldn't save your notification settings — try again in a moment."
-                : null
+              : error === "payment"
+                ? "Your Premium subscription is still open, so there's no need to buy it again. Update your card below. You weren't charged just now."
+                : error === "prefs"
+                  ? "Couldn't save your notification settings — try again in a moment."
+                  : null
         }
       />
 
@@ -104,7 +108,7 @@ export default async function AccountPage({
               Plan
             </h2>
             <span className={isPremium ? "pill-action" : "pill-quiet"}>
-              {isPremium ? "Premium" : "Free"}
+              {isPremium ? "Premium" : paymentFailed ? "Premium · paused" : "Free"}
               {isPremium && sub?.status === "trialing" && " · trial"}
             </span>
           </div>
@@ -117,7 +121,15 @@ export default async function AccountPage({
                 unless you&apos;ve cancelled.
               </span>
             )}
-            {!isPremium && (
+            {paymentFailed && (
+              <span>
+                Your last payment didn&apos;t go through, so Premium is paused
+                for everyone it covers. Update your card under Manage billing
+                and it comes back as soon as the payment goes through. Nothing
+                you both wrote is affected.
+              </span>
+            )}
+            {!isPremium && !paymentFailed && (
               <span>
                 The core experience is free.{" "}
                 <Link href="/pricing" className="link">

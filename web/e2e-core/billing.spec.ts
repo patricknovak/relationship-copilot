@@ -1,9 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
   admin,
   declineAnalytics,
   deliverStripeEvent,
   makeUser,
+  setStripeSubscriptionStatus,
   signedInPage,
   stripeCalls,
 } from "./helpers";
@@ -175,4 +176,150 @@ test("a signed-out visitor is sent to sign in and comes back to pricing", async 
   await declineAnalytics(page);
   await page.getByRole("button", { name: "Upgrade to Premium" }).click();
   await page.waitForURL(/\/login\?next=(%2F|\/)pricing/);
+});
+
+// ---- Renewal day ----
+
+const DAY = 86_400;
+
+/** Pat pays for Premium and shares a connection with Alex. */
+async function payingPair(request: APIRequestContext) {
+  const pat = await makeUser("pat-renewal", "Pat");
+  const alex = await makeUser("alex-renewal", "Alex");
+  const { data: conn, error } = await admin
+    .from("connections")
+    .insert({ type: "romantic", created_by: pat.id, status: "active" })
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  for (const u of [pat, alex]) {
+    const { error: e } = await admin
+      .from("connection_members")
+      .upsert(
+        { connection_id: conn!.id, user_id: u.id, joined_at: new Date().toISOString() },
+        { onConflict: "connection_id,user_id" },
+      );
+    expect(e).toBeNull();
+  }
+  const tag = pat.id.slice(0, 8);
+  const customer = `cus_${tag}`;
+  const id = `sub_${tag}`;
+  await deliverStripeEvent(request, "checkout.session.completed", {
+    id: `cs_${tag}`,
+    object: "checkout.session",
+    mode: "subscription",
+    payment_status: "paid",
+    customer,
+    subscription: id,
+    metadata: { user_id: pat.id },
+  });
+  /** One snapshot of the subscription, delivered the way Stripe does. */
+  const send = async (
+    status: string,
+    opts: { type?: string; cancelAtPeriodEnd?: boolean; periodEnd?: number } = {},
+  ) => {
+    const { response } = await deliverStripeEvent(
+      request,
+      opts.type ?? "customer.subscription.updated",
+      {
+        id,
+        object: "subscription",
+        status,
+        customer,
+        cancel_at_period_end: !!opts.cancelAtPeriodEnd,
+        metadata: { user_id: pat.id },
+        items: {
+          data: [{ current_period_end: opts.periodEnd ?? Math.floor(Date.now() / 1000) + 30 * DAY }],
+        },
+      },
+    );
+    expect(response.status()).toBe(200);
+  };
+  /** Premium for the pair, which is what Alex gets too. */
+  const covered = async () =>
+    !!(await admin.rpc("connection_has_premium", { p_conn: conn!.id })).data;
+  expect(await covered()).toBe(true);
+  return { pat, alex, id, send, covered, connectionId: conn!.id as string };
+}
+
+test("a renewal that goes through changes nothing but the date", async ({ browser, request }) => {
+  const { pat, id, send, covered } = await payingPair(request);
+  const periodEnd = Math.floor(Date.now() / 1000) + 61 * DAY;
+  await send("active", { periodEnd });
+  expect(await covered()).toBe(true);
+  const row = await subscriptionRow(pat.id);
+  expect(row).toMatchObject({ plan: "premium", status: "active", stripe_subscription_id: id });
+  expect(new Date(row!.current_period_end as string).getTime()).toBe(periodEnd * 1000);
+  const p = await signedInPage(browser, pat.email, "/account");
+  await expect(p.getByText(/Your current billing period ends/)).toBeVisible();
+});
+
+test("a failed card pauses Premium, asks for a card, and never sells a second subscription", async ({
+  browser,
+  request,
+}) => {
+  const { pat, alex, id, send, covered, connectionId } = await payingPair(request);
+  const p = await signedInPage(browser, pat.email, "/pricing");
+  await declineAnalytics(p);
+  await expect(p.getByText("You're on Premium")).toBeVisible();
+
+  // Someone who opened the pricing page as a free account in another tab.
+  const { data: before } = await admin
+    .from("subscriptions")
+    .update({ plan: "free", status: "canceled", stripe_subscription_id: null })
+    .eq("user_id", pat.id)
+    .select("user_id");
+  expect(before).toHaveLength(1);
+  await p.reload();
+  await expect(p.getByRole("button", { name: "Upgrade to Premium" })).toBeVisible();
+  await setStripeSubscriptionStatus(id, "past_due");
+  await send("past_due");
+  expect(await covered()).toBe(false);
+
+  const checkouts = async () =>
+    (await stripeCalls((c) => c.path === "/v1/checkout/sessions")).filter(
+      (c) => c.params["metadata[user_id]"] === pat.id,
+    );
+  await p.getByRole("button", { name: "Upgrade to Premium" }).click();
+  await p.waitForURL(/\/account\?error=payment/);
+  expect(await checkouts()).toHaveLength(0);
+  await expect(p.getByText("Premium · paused")).toBeVisible();
+  await expect(p.getByText(/Your last payment didn't go through/)).toBeVisible();
+  await expect(p.getByRole("button", { name: "Manage billing" })).toBeVisible();
+
+  await p.goto("/pricing");
+  await expect(p.getByRole("link", { name: "Update your card" })).toBeVisible();
+  await expect(p.getByRole("button", { name: "Upgrade to Premium" })).toHaveCount(0);
+
+  // Who pays, and that a card failed, stays between Pat and us.
+  const a = await signedInPage(browser, alex.email, `/connections/${connectionId}`);
+  await expect(a.locator("body")).not.toContainText(/payment|paused/i);
+
+  // The next try goes through: everything is back, for both.
+  await setStripeSubscriptionStatus(id, "active");
+  await send("active");
+  expect(await covered()).toBe(true);
+  await p.goto("/account");
+  await expect(p.getByText(/Your current billing period ends/)).toBeVisible();
+});
+
+test("an old payment failure delivered late does not take Premium away", async ({ request }) => {
+  const { send, covered } = await payingPair(request);
+  // The retry has gone through at Stripe (the fake says "active").
+  await send("active");
+  await send("past_due");
+  expect(await covered()).toBe(true);
+});
+
+test("cancelling keeps Premium to the end of the period, then ends it for good", async ({ request }) => {
+  const { pat, id, send, covered } = await payingPair(request);
+  await send("active", { cancelAtPeriodEnd: true });
+  expect(await covered()).toBe(true);
+  await setStripeSubscriptionStatus(id, "canceled");
+  await send("canceled", { type: "customer.subscription.deleted" });
+  expect(await covered()).toBe(false);
+  // An "active" from before the end, delivered late, does not bring it back.
+  await send("active", { cancelAtPeriodEnd: true });
+  expect(await covered()).toBe(false);
+  expect(await subscriptionRow(pat.id)).toMatchObject({ plan: "free", status: "canceled" });
 });

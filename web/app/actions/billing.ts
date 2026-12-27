@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getStripe } from "@/lib/stripe";
 import { logAudit } from "@/lib/audit";
 import { aiEnabled } from "@/lib/grok";
+import { needsPaymentFix } from "@/lib/subscriptionSync";
 import { isStripeMissingCustomer } from "@/lib/stripeErrors";
 
 // Start a Stripe Checkout subscription for Premium. The webhook flips the
@@ -45,9 +46,12 @@ export async function createCheckout(formData?: FormData) {
   // history, one portal login) instead of getting a duplicate per checkout.
   const { data: sub } = await supabase
     .from("subscriptions")
-    .select("stripe_customer_id")
+    .select("stripe_customer_id, stripe_subscription_id, status")
     .eq("user_id", user.id)
     .maybeSingle();
+  // The card failed at renewal: that subscription is still open at Stripe and
+  // will charge again when the card works. A second one would bill them twice.
+  if (needsPaymentFix(sub)) redirect("/account?error=payment");
   const existingCustomer = sub?.stripe_customer_id ?? null;
 
   let url: string | null = null;

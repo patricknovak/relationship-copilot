@@ -20,6 +20,20 @@ export function isEntitled(row: Pick<SubscriptionRow, "plan" | "status">): boole
 }
 
 /**
+ * A subscription that still exists at Stripe but whose last payment failed.
+ * Stripe keeps retrying the card, so when it recovers it charges again and
+ * Premium comes back. Until then the person needs to fix the card, not buy a
+ * second subscription next to this one.
+ */
+export function needsPaymentFix(
+  row: { stripe_subscription_id?: string | null; status?: string | null } | null | undefined,
+): boolean {
+  return (
+    !!row?.stripe_subscription_id && (row.status === "past_due" || row.status === "unpaid")
+  );
+}
+
+/**
  * Should a subscription event for `incomingSubscriptionId` be applied over
  * the stored row? Apply when there is no row, when it is the same
  * subscription, or when the stored one is no longer entitled. Skip only the
@@ -31,7 +45,11 @@ export function shouldApplySubscriptionEvent(
   incomingSubscriptionId: string,
 ): boolean {
   if (!existing || !existing.stripe_subscription_id) return true;
-  if (existing.stripe_subscription_id === incomingSubscriptionId) return true;
+  // A cancelled subscription never comes back at Stripe (subscribing again
+  // makes a new one), so a late "still active" for it must not reopen Premium.
+  if (existing.stripe_subscription_id === incomingSubscriptionId) {
+    return existing.status !== "canceled";
+  }
   return !isEntitled(existing);
 }
 

@@ -8,6 +8,7 @@
 //   POST /v1/checkout/sessions          Stripe Checkout session
 //   POST /v1/billing_portal/sessions    Stripe Customer Portal session
 //   GET /v1/subscriptions/:id           Stripe subscription, 30 days left
+//   POST /__subscriptions/:id/:status   what that lookup says from now on
 //   DELETE /v1/subscriptions/:id        Stripe cancel subscription
 //   GET  /pay/* and /portal/*           the pages those sessions redirect to
 //   POST /xai/v1/chat/completions       refuses (no test may depend on AI text)
@@ -26,6 +27,8 @@ const origin = `http://127.0.0.1:${port}`;
 const emails = [];
 /** @type {Array<Record<string, unknown>>} */
 const stripeCalls = [];
+/** @type {Map<string, string>} subscription id -> status, "active" if unset */
+const subscriptionStatus = new Map();
 // Resend answers a repeated Idempotency-Key with the first result.
 const emailIdsByKey = new Map();
 
@@ -62,6 +65,12 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && path === "/__health") return json(res, 200, { ok: true });
     if (req.method === "GET" && path === "/__emails") return json(res, 200, emails);
     if (req.method === "GET" && path === "/__stripe") return json(res, 200, stripeCalls);
+
+    const setStatus = /^\/__subscriptions\/([^/]+)\/([a-z_]+)$/.exec(path);
+    if (req.method === "POST" && setStatus) {
+      subscriptionStatus.set(setStatus[1], setStatus[2]);
+      return json(res, 200, { ok: true });
+    }
 
     if (req.method === "POST" && path === "/resend/emails") {
       const auth = req.headers.authorization ?? "";
@@ -124,7 +133,7 @@ const server = createServer(async (req, res) => {
         return json(res, 200, {
           id: subscription[1],
           object: "subscription",
-          status: "active",
+          status: subscriptionStatus.get(subscription[1]) ?? "active",
           items: { object: "list", data: [{ current_period_end: periodEnd }] },
         });
       }

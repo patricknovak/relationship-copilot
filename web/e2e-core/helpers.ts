@@ -221,6 +221,12 @@ export async function stripeCalls(match: (call: StripeCall) => boolean): Promise
   return (await recorded<StripeCall>("/__stripe")).filter(match);
 }
 
+/** What Stripe says about a subscription when the app asks (fake provider). */
+export async function setStripeSubscriptionStatus(id: string, status: string) {
+  const res = await fetch(`${FAKE_PROVIDERS_URL}/__subscriptions/${id}/${status}`, { method: "POST" });
+  if (!res.ok) throw new Error(`fake providers: ${res.status}`);
+}
+
 /** The URL in a List-Unsubscribe header (`<https://…>`). */
 export function unsubscribeLink(mail: SentEmail): string {
   const header = mail.headers["List-Unsubscribe"] ?? "";

@@ -10,6 +10,7 @@ import { PREMIUM_MONTHLY_DISPLAY } from "@/lib/pricing";
 import { pricingJsonLdScriptContent } from "@/lib/jsonLd";
 import { Icon } from "@/components/ui/Icon";
 import { aiEnabled } from "@/lib/grok";
+import { needsPaymentFix } from "@/lib/subscriptionSync";
 import { freeBlueprintSupported } from "@/lib/freeBlueprint";
 
 // What is on sale depends on runtime secrets (whether the AI provider is
@@ -89,6 +90,15 @@ export default async function PricingPage({
   const isPremium = user
     ? (await supabase.rpc("has_premium", { uid: user.id })).data
     : false;
+  const { data: sub } =
+    user && !isPremium
+      ? await supabase
+          .from("subscriptions")
+          .select("status, stripe_subscription_id")
+          .eq("user_id", user.id)
+          .maybeSingle()
+      : { data: null };
+  const paymentFailed = needsPaymentFix(sub);
   // Premium is mostly the AI layer. Until the AI provider is switched on
   // here, the page says so and checkout stays closed rather than selling
   // something that cannot run. The free Blueprint is listed only where it
@@ -148,6 +158,16 @@ export default async function PricingPage({
               <Icon name="sparkles" className="h-4 w-4" />
               You&apos;re on Premium
             </span>
+          ) : paymentFailed ? (
+            <div className="space-y-2 text-center">
+              <Link href="/account" className="btn-primary btn-lg w-full">
+                Update your card
+              </Link>
+              <p className="text-xs leading-relaxed text-ink-soft">
+                Your last payment didn&apos;t go through. You already have a
+                subscription, so there&apos;s no need to buy it again.
+              </p>
+            </div>
           ) : !aiOn ? (
             <div className="rounded-2xl border border-surface-line bg-surface/70 p-4 text-center dark:bg-surface-raised/60">
               <p className="flex items-center justify-center gap-2 text-sm font-semibold text-ink">
