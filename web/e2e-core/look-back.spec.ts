@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { admin, answerAll, emailsTo, makeUser, signedInPage, waitForEmail } from "./helpers";
+import {
+  admin,
+  answerAll,
+  emailsTo,
+  makeUser,
+  pinDailyToFreeText,
+  signedInPage,
+  waitForEmail,
+} from "./helpers";
 
 // The New Year look back. This server's calendar is pinned to December 30 and
 // the billing server's to February 10 (playwright.core.config.ts), so both
@@ -147,6 +155,9 @@ test("the New Year question is private until both have answered it", async ({ br
   const alex = await makeUser("alex", "Alex");
   const id = await pair("friend", sam, alex);
   await threeOpened(id, sam, alex);
+  // Today's question is drawn at random and can be the very one offered below,
+  // which the page then rightly skips (CI on main, 2026-12-27).
+  await pinDailyToFreeText(id);
 
   const s = await signedInPage(browser, sam.email, `/connections/${id}`);
   await card(s).click();
