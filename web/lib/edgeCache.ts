@@ -1,5 +1,5 @@
 // Edge caching for responses that are constant but expensive to produce on
-// a Worker. Today that is the two Open Graph images: vinext renders them
+// a Worker. Today that is the Open Graph images: vinext renders them
 // (satori + resvg in WASM) on every request, ~1–2.5 s of CPU, while Vercel
 // served them as static files. Pure so the cache-key rules are unit-tested.
 
@@ -10,7 +10,7 @@ export const OG_CACHE_CONTROL = "public, max-age=86400, s-maxage=604800";
 
 /**
  * Cache key for a cacheable request, or null when the request must always go
- * to the app. Only GET, only the two OG image routes. The invite image is the
+ * to the app. Only GET, only the OG image routes. The invite image is the
  * same for every code by design (app/invite/[code]/opengraph-image.tsx keeps
  * inviter names and codes out of unfurl caches), so all codes share one key.
  */
@@ -28,6 +28,11 @@ export function edgeCacheKey(method: string, rawUrl: string): string | null {
   }
   if (/^\/invite\/[^/]+\/opengraph-image$/.test(url.pathname)) {
     return `${url.origin}/invite/_/opengraph-image${hash}`;
+  }
+  // One card per New Year question. The query plays no part in the picture, so
+  // it plays none in the key; an unknown id is a 404 and is never stored.
+  if (/^\/questions\/new-year\/[a-z-]+\/preview\.png$/.test(url.pathname)) {
+    return `${url.origin}${url.pathname}`;
   }
   return null;
 }

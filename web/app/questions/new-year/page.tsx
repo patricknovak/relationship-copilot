@@ -8,7 +8,9 @@ import {
   NEW_YEAR_GROUPS,
   NEW_YEAR_PAGE,
   NEW_YEAR_PATH,
+  newYearQuestionPath,
   newYearTryPeople,
+  type NewYearQuestion,
 } from "@/lib/newYearQuestions";
 import { questionPageBySlug } from "@/lib/questionPages";
 import { canonicalUrl, pageOpenGraph } from "@/lib/site";
@@ -52,6 +54,10 @@ export default function NewYearQuestionsPage() {
           Pick one, not all of them. Each write your answer down before either of you says it
           out loud, then swap. Whoever goes second can&apos;t be steered by whoever went first.
         </p>
+        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+          Tap a question to see it on its own, for two people and one phone, or to send it to
+          someone.
+        </p>
       </section>
 
       {NEW_YEAR_GROUPS.map((g) => {
@@ -90,14 +96,21 @@ export default function NewYearQuestionsPage() {
   );
 }
 
-function QuestionList({ label, questions }: { label: string; questions: string[] }) {
+function QuestionList({ label, questions }: { label: string; questions: NewYearQuestion[] }) {
   return (
     <>
       <h3 className="mt-6 text-sm font-semibold text-ink-soft">{label}</h3>
       <ul className="mt-3 space-y-3">
         {questions.map((q) => (
-          <li key={q} className="card !p-4 font-display text-lg leading-snug text-ink">
-            {q}
+          <li key={q.id}>
+            <Link
+              href={newYearQuestionPath(q.id)}
+              prefetch={false}
+              className="card card-hover flex items-center gap-3 !p-4 font-display text-lg leading-snug text-ink"
+            >
+              <span className="min-w-0 flex-1">{q.text}</span>
+              <Icon name="chevron-right" className="h-5 w-5 shrink-0 text-ink-faint" />
+            </Link>
           </li>
         ))}
       </ul>

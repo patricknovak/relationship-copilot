@@ -18,6 +18,15 @@ describe("edgeCacheKey", () => {
     expect(b).toBe(a);
   });
 
+  it("keeps one picture per New Year question, whatever the query says", () => {
+    const card = `${O}/questions/new-year/learn-together/preview.png`;
+    expect(edgeCacheKey("GET", card)).toBe(card);
+    expect(edgeCacheKey("GET", `${card}?anything=1`)).toBe(card);
+    expect(edgeCacheKey("GET", `${O}/questions/new-year/learn-together`)).toBeNull();
+    expect(edgeCacheKey("GET", `${O}/questions/new-year/a/b/preview.png`)).toBeNull();
+    expect(edgeCacheKey("GET", `${O}/questions/new-year/preview.png`)).toBeNull();
+  });
+
   it("never caches pages, other methods, or lookalike paths", () => {
     expect(edgeCacheKey("GET", `${O}/`)).toBeNull();
     expect(edgeCacheKey("GET", `${O}/invite/ABCDEFGH`)).toBeNull();

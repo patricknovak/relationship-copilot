@@ -4,6 +4,7 @@ import {
   NEW_YEAR_GROUPS,
   NEW_YEAR_PAGE,
   newYearIsOn,
+  newYearQuestionById,
   newYearTryPeople,
 } from "@/lib/newYearQuestions";
 import { homeTryPeople } from "@/lib/tryQuestion";
@@ -23,7 +24,7 @@ describe("New Year questions", () => {
     for (const g of NEW_YEAR_GROUPS) {
       const seeded = seededFor(TYPE[g.slug]);
       expect(seeded.size).toBeGreaterThan(20);
-      for (const q of [...g.back, ...g.ahead]) {
+      for (const { text: q } of [...g.back, ...g.ahead]) {
         expect(seeded.has(q), `${g.slug}: ${q}`).toBe(true);
         all.push(q);
       }
@@ -39,6 +40,54 @@ describe("New Year questions", () => {
       expect(p.questions.length, p.slug).toBeGreaterThan(3);
       const seeded = seededFor(TYPE[p.slug]);
       for (const q of p.questions) expect(seeded.has(q), `${p.slug}: ${q}`).toBe(true);
+    }
+  });
+
+  it("gives each question an address that keeps working once it has been sent", () => {
+    // Links in people's chats: add to this list, never rename or remove one.
+    expect(NEW_YEAR_GROUPS.flatMap((g) => [...g.back, ...g.ahead]).map((q) => q.id)).toEqual([
+      "memory-that-makes-you-smile",
+      "proud-to-be-with-me",
+      "easier-than-a-year-ago",
+      "something-to-celebrate",
+      "dream-i-have-not-asked-about",
+      "learn-together",
+      "date-we-have-never-had",
+      "goal-of-mine",
+      "how-our-friendship-changed-you",
+      "changed-your-mind",
+      "learned-from-me",
+      "win-big-or-small",
+      "memory-to-make-this-year",
+      "goal-to-check-in-on",
+      "dream-to-dust-off",
+      "more-of-next-year",
+      "memory-to-relive",
+      "proud-of-in-me",
+      "how-you-have-changed",
+      "family-story-to-pass-on",
+      "hope-for-the-coming-year",
+      "tradition-just-between-us",
+      "together-more-often",
+      "support-each-other-better",
+    ]);
+    for (const g of NEW_YEAR_GROUPS) {
+      const all = [...g.back, ...g.ahead];
+      all.forEach((q, i) => {
+        // Letters and dashes only: the edge cache rule for the pictures relies on it.
+        expect(q.id).toMatch(/^[a-z-]+$/);
+        const found = newYearQuestionById(q.id);
+        expect(found).toMatchObject({ question: q, position: i + 1, total: 8 });
+        expect(found?.group.slug).toBe(g.slug);
+        // Next goes through all eight for the same two people, then round again.
+        expect(found?.next).toBe(all[(i + 1) % 8]);
+      });
+    }
+  });
+
+  it("finds nothing for an address that is not on the list", () => {
+    for (const id of ["", "partners", "Learn-Together", "learn-together/", "<b>hi</b>", "constructor", "__proto__"]) {
+      expect(newYearQuestionById(id), id).toBeNull();
     }
   });
 
