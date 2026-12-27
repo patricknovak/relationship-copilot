@@ -35,6 +35,9 @@ const serverEnv = {
   // AI stays off here whatever the shell has set.
   XAI_API_KEY: "",
   XAI_NO_TRAINING_DPA: "false",
+  // The New Year look back is open on this server and shut on the billing one,
+  // whatever day the suite runs (lib/lookBack.ts).
+  E2E_LOOK_BACK_DATE: "2026-12-30",
 };
 
 const BILLING_SPECS = /billing\.spec\.ts$/;
@@ -90,6 +93,7 @@ export default defineConfig({
         XAI_API_KEY: "xai-e2e-fake-key",
         XAI_NO_TRAINING_DPA: "true",
         XAI_BASE_URL: `${fakeURL}/xai/v1`,
+        E2E_LOOK_BACK_DATE: "2027-02-10",
       },
     },
   ],

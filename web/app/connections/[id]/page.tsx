@@ -13,6 +13,8 @@ import { ZODIAC_DISCLAIMER } from "@/lib/zodiac";
 import InvitePanel from "@/components/InvitePanel";
 import WeeklyDigest from "@/components/WeeklyDigest";
 import LookingBack from "@/components/LookingBack";
+import LookBackCard from "@/components/LookBackCard";
+import { isNewYearSet, offerLookBack } from "@/lib/lookBack";
 import RevealWatcher from "@/components/RevealWatcher";
 import PendingButton from "@/components/PendingButton";
 import NoticeBanner from "@/components/NoticeBanner";
@@ -448,8 +450,10 @@ export default async function ConnectionPage({
         if (answeredRuns.has(r.id) || !theirRuns.has(r.id)) continue;
         waitingRuns.push({
           id: r.id,
-          text: (electives ?? []).find((t) => t.id === r.template_id)?.title ?? "",
-          day: r.kind === "quiz" ? "Quiz" : "Challenge",
+          text: isNewYearSet(r)
+            ? "A question for the new year"
+            : ((electives ?? []).find((t) => t.id === r.template_id)?.title ?? ""),
+          day: isNewYearSet(r) ? "New Year" : r.kind === "quiz" ? "Quiz" : "Challenge",
         });
       }
     }
@@ -503,7 +507,10 @@ export default async function ConnectionPage({
         ])
       : Promise.resolve(null);
 
-  const [themName, firstSet, today, dailyCatchUp, electivesResult, compat, blueprintReads, soloAnswerId] =
+  // The New Year look back, for pairs with something behind them.
+  const lookBackP = toolsOpen ? offerLookBack(supabase, conn) : Promise.resolve(false);
+
+  const [themName, firstSet, today, dailyCatchUp, electivesResult, compat, blueprintReads, soloAnswerId, lookBack] =
     await Promise.all([
       themNameP,
       firstSetP,
@@ -513,6 +520,7 @@ export default async function ConnectionPage({
       compatP,
       blueprintP,
       soloAnswerP,
+      lookBackP,
     ]);
   const { instance, myResponse, othersAnsweredOnboarding } = firstSet;
   const { suggestion } = electivesResult;
@@ -1090,6 +1098,8 @@ export default async function ConnectionPage({
       )}
 
       {conn.status === "active" && todaySection}
+
+      {lookBack && <LookBackCard connectionId={id} themName={themName} />}
 
       {hasRevealed && conn.status !== "archived" && (
         <InstallNudge pushAvailable={!!vapidFromEnv()} />

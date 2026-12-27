@@ -19,6 +19,7 @@ const ROUTE_WORDS = new Set([
   "confirm",
   "explore",
   "history",
+  "look-back",
   "new",
   "onboarding",
   "prompts",

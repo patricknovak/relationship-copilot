@@ -19,6 +19,15 @@ import { ensureOnboardingInstance } from "@/lib/onboarding";
 import { after } from "next/server";
 import { isReactionEmoji } from "@/lib/reactions";
 import { openElectiveRun } from "@/lib/electives";
+import {
+  loadSets,
+  lookBackDate,
+  lookBackYear,
+  newYearQuestionId,
+  newYearSet,
+  offerLookBack,
+  pickNewYearQuestion,
+} from "@/lib/lookBack";
 import { notifyDiscussionReply, notifyOtherMembersAfterSubmit } from "@/lib/notify";
 
 // Always-free, plan-independent: log a safety event when free-text content
@@ -153,6 +162,63 @@ export async function startElective(connectionId: string, templateId: string) {
   }
 
   redirect(`/connections/${connectionId}/prompts/${created!.id}`);
+}
+
+// Open the New Year question at the end of the look back: this year's set if
+// either person has started it, otherwise a new one. From there it is like any
+// other set, private until both have answered.
+export async function startNewYearQuestion(connectionId: string) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect(`/login?next=/connections/${connectionId}/look-back`);
+
+  const [{ data: conn }, { count: joined }] = await Promise.all([
+    supabase
+      .from("connections")
+      .select("id, type, status, timezone")
+      .eq("id", connectionId)
+      .maybeSingle(),
+    supabase
+      .from("connection_members")
+      .select("user_id", { count: "exact", head: true })
+      .eq("connection_id", connectionId)
+      .not("joined_at", "is", null),
+  ]);
+  // The same conditions as the page: a live pair, the right days, enough
+  // already revealed.
+  const year = conn ? lookBackYear(lookBackDate(conn.timezone)) : null;
+  if (!conn || year === null || (joined ?? 0) < 2 || !(await offerLookBack(supabase, conn))) {
+    redirect(`/connections/${connectionId}`);
+  }
+
+  const before = await loadSets(supabase, connectionId);
+  let run = newYearSet(before, year);
+  if (!run) {
+    const { data: created } = await supabase
+      .from("prompt_instances")
+      .insert({
+        connection_id: connectionId,
+        template_id: null,
+        kind: "challenge",
+        questions: [
+          {
+            id: newYearQuestionId(year),
+            text: pickNewYearQuestion(conn.type, before),
+            format: "free_text",
+          },
+        ],
+        status: "open",
+      })
+      .select("id, kind, status, template_id, questions, revealed_at, created_at")
+      .single();
+    // Both may have tapped at once: read again and take the first.
+    run = newYearSet([...(await loadSets(supabase, connectionId)), ...(created ? [created] : [])], year);
+  }
+  redirect(
+    run ? `/connections/${connectionId}/prompts/${run.id}` : `/connections/${connectionId}/look-back`,
+  );
 }
 
 const MAX_ANSWER_LENGTH = 8000;
