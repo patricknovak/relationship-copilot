@@ -58,6 +58,7 @@ export default function LoginForm({
   const [oauthLoading, setOauthLoading] = useState<OAuthProvider | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaKey, setCaptchaKey] = useState(0);
+  const [captchaStuck, setCaptchaStuck] = useState(false);
   const [emailOpen, setEmailOpen] = useState(
     ENABLED_PROVIDERS.length === 0 || !!inApp,
   );
@@ -108,6 +109,12 @@ export default function LoginForm({
     }
     if (error) setError(friendlyAuthError(error.message));
     else setSent(true);
+  }
+
+  function retryCaptcha() {
+    setCaptchaStuck(false);
+    setCaptchaToken(null);
+    setCaptchaKey((k) => k + 1);
   }
 
   function focusResendForm() {
@@ -328,7 +335,24 @@ export default function LoginForm({
                     key={captchaKey}
                     siteKey={TURNSTILE_SITE_KEY}
                     onToken={setCaptchaToken}
+                    onProblem={setCaptchaStuck}
                   />
+                )}
+                {captchaStuck && (
+                  <div role="alert" className="text-sm leading-relaxed text-ink-soft">
+                    <p>
+                      The check that you&apos;re a person didn&apos;t load, so we can&apos;t send
+                      the email yet.{" "}
+                      {inApp
+                        ? "Try again, or open this page in your normal browser."
+                        : googleEnabled
+                          ? "Try again, turn off any content blocker for this page, or continue with Google."
+                          : "Try again, or turn off any content blocker for this page."}
+                    </p>
+                    <button type="button" onClick={retryCaptcha} className="link mt-1 py-1.5">
+                      Try again
+                    </button>
+                  </div>
                 )}
                 <button
                   type="submit"

@@ -58,3 +58,14 @@ export function normalizeAuthNextParam(
   }
   return "";
 }
+
+/**
+ * Reply to a HEAD request on a sign-in address. Mail filters, link previews
+ * and company gateways often look at a link this way before the person taps
+ * it, and a route with only a GET handler answers HEAD by running it: the
+ * check itself then used up the one-time link. This says "there is a page
+ * here" and touches nothing.
+ */
+export function answerLinkCheck(): Response {
+  return new Response(null, { status: 200, headers: { "Cache-Control": "no-store" } });
+}
