@@ -183,24 +183,22 @@ export async function updateNotificationPrefs(formData: FormData) {
   redirect("/account?saved=notifications");
 }
 
-// The hub's one-tap "email me each new question" (the same switch as Account
-// → Notifications → Today's question is ready). Only that switch changes.
-export async function turnOnDailyReminder(connectionId: string) {
+// Switch on "a new question is ready" for whoever is signed in. Only that
+// switch changes. A failed read must not be taken for "nothing saved":
+// writing the merged blob then would switch back on what they had turned off.
+async function switchOnDailyReminder(back: string): Promise<boolean> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const back = safeNextPath(`/connections/${connectionId}`, "/connections");
   if (!user) redirect(`/login?next=${encodeURIComponent(back)}`);
 
-  // A failed read must not be taken for "nothing saved": writing the merged
-  // blob then would switch back on what they had turned off.
   const { data: existing, error: readError } = await supabase
     .from("profiles")
     .select("preferences")
     .eq("id", user.id)
     .maybeSingle();
-  if (readError || !existing) redirect(`${back}?notice=daily-failed`);
+  if (readError || !existing) return false;
 
   const next = withNotificationPrefs(existing.preferences, {
     daily_ready: true,
@@ -209,9 +207,25 @@ export async function turnOnDailyReminder(connectionId: string) {
     .from("profiles")
     .update({ preferences: next })
     .eq("id", user.id);
-  if (error) redirect(`${back}?notice=daily-failed`);
-
+  if (error) return false;
   revalidatePath("/account");
+  return true;
+}
+
+// The hub's one-tap "email me each new question" (the same switch as Account
+// → Notifications → Today's question is ready).
+export async function turnOnDailyReminder(connectionId: string) {
+  const back = safeNextPath(`/connections/${connectionId}`, "/connections");
+  if (!(await switchOnDailyReminder(back))) redirect(`${back}?notice=daily-failed`);
   revalidatePath(back);
   redirect(`${back}?notice=daily-on`);
+}
+
+// The same switch from the end of a reveal. It stays on that page, where the
+// button turns into the confirmation, so nobody loses their place.
+export async function turnOnDailyReminderHere(connectionId: string, instanceId: string) {
+  const hub = safeNextPath(`/connections/${connectionId}`, "/connections");
+  const here = safeNextPath(`/connections/${connectionId}/prompts/${instanceId}`, hub);
+  if (!(await switchOnDailyReminder(here))) redirect(`${hub}?notice=daily-failed`);
+  revalidatePath(here);
 }

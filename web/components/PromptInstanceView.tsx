@@ -10,6 +10,8 @@ import { aiEnabled } from "@/lib/grok";
 import { freeBlueprintState } from "@/lib/freeBlueprint";
 import StageFocus from "@/components/StageFocus";
 import { STAGE_HEADING_ID } from "@/lib/stageHeading";
+import NextQuestionCard from "@/components/NextQuestionCard";
+import { loadNextQuestion } from "@/lib/nextQuestion";
 import NudgePerson from "@/components/NudgePerson";
 import ReactionBar from "@/components/ReactionBar";
 import ShareMilestone from "@/components/ShareMilestone";
@@ -246,6 +248,16 @@ export default async function PromptInstanceView({
 
   // ---- Revealed (first unlock hero) ----
   if (instance.status === "revealed") {
+    // What comes after this one. Only here: nothing before a reveal changes.
+    const nextP =
+      user && !closed && partnerJoined
+        ? loadNextQuestion(supabase, {
+            connectionId,
+            userId: user.id,
+            timezone: conn?.timezone,
+            current: instance,
+          })
+        : null;
     const ids = (members ?? []).map((m) => m.user_id);
     const { data: profiles } = await supabase
       .from("partner_profiles")
@@ -261,6 +273,11 @@ export default async function PromptInstanceView({
       const p = profiles?.find((x) => x.id === uid);
       return p?.display_name || p?.username || "?";
     };
+
+    const themId = ids.find((uid) => uid !== user?.id);
+    const them = profiles?.find((x) => x.id === themId);
+    const themName = them?.display_name?.trim() || them?.username || null;
+    const next = await nextP;
 
     const reactions = groupReactions(reactionRows ?? []);
 
@@ -316,16 +333,18 @@ export default async function PromptInstanceView({
                 </a>
                 <ShareMilestone kind="first_reveal" count={questions.length} />
               </div>
-              <Link
-                href={`/connections/${connectionId}`}
-                className="link mt-4 inline-block text-sm"
-              >
-                {/* Since 0042 the first reveal is often today's question
-                    itself; then the way on is the first set, not "today". */}
-                {instance.kind === "daily"
-                  ? "Back to your connection"
-                  : FIRST_REVEAL_UNLOCK.tertiaryCta}
-              </Link>
+              {next ? (
+                <a href="#next-question" className="link mt-4 inline-block text-sm">
+                  {FIRST_REVEAL_UNLOCK.nextCta}
+                </a>
+              ) : (
+                <Link
+                  href={`/connections/${connectionId}`}
+                  className="link mt-4 inline-block text-sm"
+                >
+                  Back to your connection
+                </Link>
+              )}
             </div>
           </header>
         ) : (
@@ -514,6 +533,23 @@ export default async function PromptInstanceView({
             <DiscussionForm instanceId={instance.id} connectionId={connectionId} />
           )}
         </section>
+
+        {next && (
+          <NextQuestionCard
+            connectionId={connectionId}
+            instanceId={instance.id}
+            next={next}
+            first={isFirstReveal}
+            themName={themName}
+            dailyEmail={
+              !emailReady()
+                ? "unavailable"
+                : parseNotificationPrefs(me?.preferences).daily_ready
+                  ? "on"
+                  : "off"
+            }
+          />
+        )}
 
         {isFirstReveal && !isPremium && aiOn && (
           <SoftPremiumCard freeBlueprintHref={freeBlueprintHref} />

@@ -24,7 +24,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { turnOnDailyReminder } from "@/app/actions/profile";
+import { turnOnDailyReminder, turnOnDailyReminderHere } from "@/app/actions/profile";
 
 beforeEach(() => {
   written.length = 0;
@@ -51,6 +51,28 @@ describe("turnOnDailyReminder", () => {
   it("writes nothing when the current settings can't be read", async () => {
     read.mockResolvedValue({ data: null, error: { code: "57014" } });
     await expect(turnOnDailyReminder("c1")).rejects.toThrow("notice=daily-failed");
+    expect(written).toEqual([]);
+  });
+});
+
+describe("turnOnDailyReminderHere", () => {
+  it("switches on only the daily question and stays on the reveal", async () => {
+    read.mockResolvedValue({ data: { preferences: { notifications: { revealed: false } } }, error: null });
+    await expect(turnOnDailyReminderHere("c1", "i1")).resolves.toBeUndefined();
+    expect(written).toEqual([
+      {
+        preferences: {
+          notifications: { your_turn: true, revealed: false, daily_ready: true, discussion_reply: true },
+        },
+      },
+    ]);
+  });
+
+  it("says so on the connection page when it could not be saved", async () => {
+    read.mockResolvedValue({ data: null, error: { code: "57014" } });
+    await expect(turnOnDailyReminderHere("c1", "i1")).rejects.toThrow(
+      "redirect:/connections/c1?notice=daily-failed",
+    );
     expect(written).toEqual([]);
   });
 });
