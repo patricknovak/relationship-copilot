@@ -3,6 +3,7 @@ import {
   checkoutEntitlementUserId,
   isEntitled,
   metadataUserId,
+  needsPaymentFix,
   periodEndIso,
   resolveSubscriptionPeriodEnd,
   shouldApplySubscriptionEvent,
@@ -44,6 +45,32 @@ describe("shouldApplySubscriptionEvent", () => {
     expect(shouldApplySubscriptionEvent(lapsed, "sub_new")).toBe(true);
     const pastDue = { stripe_subscription_id: "sub_old", plan: "premium", status: "past_due" };
     expect(shouldApplySubscriptionEvent(pastDue, "sub_new")).toBe(true);
+  });
+});
+
+describe("shouldApplySubscriptionEvent, same subscription", () => {
+  const row = (status: string) => ({ stripe_subscription_id: "sub_1", plan: "free", status });
+
+  it("applies a recovery after a failed card", () => {
+    expect(shouldApplySubscriptionEvent(row("past_due"), "sub_1")).toBe(true);
+    expect(shouldApplySubscriptionEvent(row("unpaid"), "sub_1")).toBe(true);
+  });
+
+  it("never reopens a subscription that has been cancelled", () => {
+    expect(shouldApplySubscriptionEvent(row("canceled"), "sub_1")).toBe(false);
+  });
+});
+
+describe("needsPaymentFix", () => {
+  it("is only a subscription Stripe is still trying to charge", () => {
+    for (const status of ["past_due", "unpaid"]) {
+      expect(needsPaymentFix({ stripe_subscription_id: "sub_1", status })).toBe(true);
+    }
+    for (const status of ["active", "trialing", "canceled", "incomplete_expired"]) {
+      expect(needsPaymentFix({ stripe_subscription_id: "sub_1", status })).toBe(false);
+    }
+    expect(needsPaymentFix({ stripe_subscription_id: null, status: "past_due" })).toBe(false);
+    expect(needsPaymentFix(null)).toBe(false);
   });
 });
 

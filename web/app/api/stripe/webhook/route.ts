@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  ENTITLED_STATUSES,
   checkoutEntitlementUserId,
   metadataUserId,
   periodEndIso,
@@ -95,6 +96,22 @@ async function handleEvent(
     }
   };
 
+  // An "updated" event is a snapshot of the moment it was made, and Stripe
+  // may deliver it late: a "payment failed" can arrive after the retry that
+  // went through. Before taking Premium away, ask what is true now. If Stripe
+  // can't be asked, the snapshot stands, as it always did.
+  const currentOr = async (snapshot: Stripe.Subscription): Promise<Stripe.Subscription> => {
+    try {
+      return await stripe.subscriptions.retrieve(snapshot.id, undefined, {
+        timeout: 5_000,
+        maxNetworkRetries: 1,
+      });
+    } catch (err) {
+      console.error("stripe subscription lookup failed", err);
+      return snapshot;
+    }
+  };
+
   switch (event.type) {
     case "checkout.session.completed": {
       const s = event.data.object as Stripe.Checkout.Session;
@@ -121,9 +138,8 @@ async function handleEvent(
     }
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
-      const sub = event.data.object as Stripe.Subscription;
-      const userId = metadataUserId(sub.metadata);
-      const active = sub.status === "active" || sub.status === "trialing";
+      const snapshot = event.data.object as Stripe.Subscription;
+      const userId = metadataUserId(snapshot.metadata);
       if (userId && !(await accountGone(userId))) {
         // Out-of-order / multi-subscription guard: a late event for an older
         // subscription must not downgrade a newer, still-entitled one.
@@ -133,13 +149,19 @@ async function handleEvent(
           .eq("user_id", userId)
           .maybeSingle();
         if (readErr) throw readErr;
-        if (!shouldApplySubscriptionEvent(existing, sub.id)) break;
+        if (!shouldApplySubscriptionEvent(existing, snapshot.id)) break;
+        const sub =
+          event.type === "customer.subscription.updated" &&
+          !ENTITLED_STATUSES.has(snapshot.status)
+            ? await currentOr(snapshot)
+            : snapshot;
+        const active = ENTITLED_STATUSES.has(sub.status);
         const { error } = await admin.from("subscriptions").upsert({
           user_id: userId,
           plan: active ? "premium" : "free",
           status: sub.status,
           stripe_subscription_id: sub.id,
-          stripe_customer_id: str(sub.customer),
+          stripe_customer_id: str(snapshot.customer),
           current_period_end: periodEndIso(sub),
         });
         if (error) throw error;
